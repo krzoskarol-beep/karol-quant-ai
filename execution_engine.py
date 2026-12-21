@@ -21,6 +21,7 @@ from decimal import Decimal
 import requests
 
 import config
+import data_quality
 from money import D, q_money, q_price, q_qty
 
 log = logging.getLogger("quant.execution")
@@ -40,7 +41,22 @@ def _get(url, params=None, timeout=config.REQUEST_TIMEOUT):
 
 
 def _norm(levels):
-    return [(float(p), float(q)) for p, q in levels if float(q) > 0]
+    """Normalizuje poziomy książki z odpowiedzi API. Uszkodzony poziom
+    (nieparsowalny, NaN/inf, cena <= 0, ilość <= 0) = błąd całej książki,
+    NIE ciche przefiltrowanie — śmieci z API nie wolno zamieniać w książkę."""
+    out = []
+    for lvl in levels:
+        try:
+            price, qty = float(lvl[0]), float(lvl[1])
+        except (TypeError, ValueError, IndexError) as e:
+            raise ValueError(f"uszkodzony poziom książki: {lvl!r}") from e
+        if price != price or qty != qty or price in (float("inf"), float("-inf")) \
+                or qty in (float("inf"), float("-inf")):
+            raise ValueError(f"nieliczbowy poziom książki: {lvl!r}")
+        if price <= 0 or qty <= 0:
+            raise ValueError(f"poziom książki <= 0: {lvl!r}")
+        out.append((price, qty))
+    return out
 
 
 def fetch_book(exchange, symbol, limit=100):
@@ -49,6 +65,8 @@ def fetch_book(exchange, symbol, limit=100):
     if exchange == "binance":
         d = _get(f"{config.BINANCE_BASE}/api/v3/depth",
                  {"symbol": symbol, "limit": limit})
+        if not isinstance(d, dict) or "bids" not in d or "asks" not in d:
+            raise ValueError(f"binance: odpowiedź depth bez bids/asks dla {symbol}")
         bids, asks = _norm(d["bids"]), _norm(d["asks"])
     elif exchange == "kraken":
         pair = KRAKEN_PAIRS.get(symbol)
@@ -56,21 +74,31 @@ def fetch_book(exchange, symbol, limit=100):
             raise ValueError(f"kraken: brak mapowania dla {symbol}")
         d = _get("https://api.kraken.com/0/public/Depth",
                  {"pair": pair, "count": limit})
-        if d.get("error"):
-            raise RuntimeError(f"kraken: {d['error']}")
+        if not isinstance(d, dict) or d.get("error"):
+            raise RuntimeError(f"kraken: {d.get('error') if isinstance(d, dict) else d}")
+        if not d.get("result"):
+            raise ValueError(f"kraken: pusta odpowiedź depth dla {symbol}")
         book = next(iter(d["result"].values()))
+        if "bids" not in book or "asks" not in book:
+            raise ValueError(f"kraken: odpowiedź depth bez bids/asks dla {symbol}")
         bids = _norm([(p, q) for p, q, *_ in book["bids"]])
         asks = _norm([(p, q) for p, q, *_ in book["asks"]])
     elif exchange == "coinbase":
         product = symbol.replace("USDT", "-USD")
         d = _get(f"https://api.exchange.coinbase.com/products/{product}/book",
                  {"level": 2})
+        if not isinstance(d, dict) or "bids" not in d or "asks" not in d:
+            raise ValueError(f"coinbase: odpowiedź book bez bids/asks dla {symbol}")
         bids = _norm([(p, q) for p, q, *_ in d["bids"]])
         asks = _norm([(p, q) for p, q, *_ in d["asks"]])
     else:
         raise ValueError(f"nieznana giełda: {exchange}")
-    return {"bids": bids, "asks": asks, "ts": int(time.time()), "exchange": exchange,
-            "symbol": symbol}
+    book = {"bids": bids, "asks": asks, "ts": int(time.time()),
+            "exchange": exchange, "symbol": symbol}
+    st = data_quality.validate_book(book, require_timestamp=True)
+    if not st.ok:
+        raise ValueError(f"książka {exchange}/{symbol} odrzucona: {st.reason}")
+    return book
 
 
 def book_stats(book):
@@ -91,7 +119,13 @@ def plan_fills(book, side, notional=None, qty=None, exchange="binance"):
     Zwraca {fills: [{qty, price, gross, fee, slippage}], status, vwap,
     spread_pct, latency_ms, filled_qty, unfilled_qty, unfilled_usd}.
     Każdy poziom książki = osobny fill (częściowe realizacje z głębokości).
+    Książka nieświeża albo uszkodzona (pusta, crossed, poziomy <= 0 / NaN,
+    timestamp z przyszłości lub starszy niż TTL) => ValueError; planowanie
+    na śmieciach jest gorsze niż brak planu (broker odrzuca wtedy zlecenie).
     """
+    st = data_quality.validate_book(book)
+    if not st.ok:
+        raise ValueError(f"plan_fills: książka odrzucona: {st.reason}")
     fee_rate = D(str(config.EXCHANGE_FEES.get(exchange, config.FEE_RATE)))
     min_order = D(str(config.EXCHANGE_MIN_ORDER_USD.get(exchange, config.MIN_ORDER_USD)))
     latency_ms = config.EXECUTION_LATENCY_MS.get(exchange, 100)

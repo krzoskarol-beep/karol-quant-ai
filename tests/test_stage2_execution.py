@@ -39,9 +39,14 @@ def test_partial_when_book_thin():
 
 
 def test_zero_liquidity_rejected():
+    # Audyt v2 (P0-2): pusta książka jest ODRZUCANA wyjątkiem przez
+    # data_quality.validate_book — plan_fills nie zwraca już cicho pustego
+    # planu. Na poziomie brokera wyjątek silnika = odrzucenie zlecenia
+    # (scenariusz end-to-end: test_stage12_scenarios.test_zero_liquidity_rejected).
+    import pytest
     empty = {"bids": [], "asks": [], "ts": 0, "exchange": "binance", "symbol": "X"}
-    plan = ee.plan_fills(empty, "BUY", notional=1000, exchange="binance")
-    assert plan["fills"] == []
+    with pytest.raises(ValueError):
+        ee.plan_fills(empty, "BUY", notional=1000, exchange="binance")
 
 
 def test_fees_per_exchange():

@@ -52,11 +52,30 @@ def compute_stats(conn, pid):
     pf_factor = 0.0
     if buys > 0:
         pf_factor = max(0.0, sells / buys)
+    # Audyt v2 (P2-18): komplet metryk netto — Calmar, win rate (z FIFO
+    # zamknięć), turnover, przedział ufności expectancy (normal approx).
+    import ledger as _ledger
+    closed_pnls = _ledger.closed_trade_pnls(conn, pid)
+    n_closed = len(closed_pnls)
+    win_rate = (sum(1 for p in closed_pnls if p > 0) / n_closed) if n_closed else 0.0
+    expectancy = float(np.mean(closed_pnls)) if n_closed else 0.0
+    if n_closed >= 2:
+        se = float(np.std(closed_pnls, ddof=1)) / math.sqrt(n_closed)
+        ci = (round(expectancy - 1.96 * se, 2), round(expectancy + 1.96 * se, 2))
+    else:
+        ci = (round(expectancy, 2), round(expectancy, 2))
+    total_return = (float(net) / init) if init else 0.0
+    calmar = round(total_return / dd, 3) if dd > 1e-9 else 0.0
     stats = {"trades": len(trades), "closed_trades": wins, "net_pnl": round(float(net), 2),
              "max_drawdown": round(dd, 4), "sortino": round(sortino, 3),
              "sharpe": round(sharpe, 3), "profit_factor": round(pf_factor, 3),
              "fees_paid": round(fees, 2),
-             "expectancy": round(float(net) / len(trades), 2) if trades else 0.0,
+             "expectancy": round(expectancy, 2),
+             "expectancy_ci95": ci,
+             "win_rate": round(win_rate, 4),
+             "calmar": calmar,
+             "turnover": _ledger.turnover(conn, pid),
+             "independent_trades": n_closed,
              "stability": round(1.0 - dd, 4),
              "cost_resist": round(1.0 - min(0.9, fees / (abs(net) + fees + 1e-9)), 4) if trades else 0.5,
              "oos": 0.5}  # OOS uzupełnia backtest walk-forward; 0.5 = brak danych (neutralnie)

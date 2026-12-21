@@ -6,13 +6,17 @@ fan-out do wszystkich strategii. NIGDY 100 osobnych pobrań tych samych danych.
 Diagnostyka (rozdz. 35): przełączanie źródła krypto Binance <-> CoinGecko.
 """
 import json
+import logging
 import time
 
 import pandas as pd
 import requests
 
 import config
+import data_quality
 import db
+
+log = logging.getLogger("quant.market_data")
 
 _session = requests.Session()
 _session.headers.update(config.HTTP_HEADERS)
@@ -196,11 +200,36 @@ def fetch_stablecoin_share():
         return None
 
 
-def latest_prices(conn, symbols=None):
+def latest_prices_with_quality(conn, symbols=None, now=None):
+    """Jak latest_prices, ale zwraca też status jakości per symbol:
+    (prices, {symbol: QualityStatus}). Świeca starsza niż TTL
+    (data_quality.candle_ttl_sec dla interwału cache), z przyszłości,
+    z ceną <= 0 / NaN albo ujemnym wolumenem jest POMIJANA w prices
+    i logowana z powodem — nieświeża cena nigdy nie udaje bieżącej."""
     symbols = symbols or config.CRYPTO_SYMBOLS
-    prices = {}
+    now = int(time.time()) if now is None else now
+    ttl = data_quality.candle_ttl_sec(config.CANDLE_INTERVAL)
+    prices, quality = {}, {}
     for sym in symbols:
         df = load_candles(conn, sym)
-        if not df.empty:
-            prices[sym] = float(df["close"].iloc[-1])
+        if df.empty:
+            quality[sym] = data_quality.QualityStatus(
+                False, "no_candles", symbol=sym, source="candles_cache")
+            continue
+        last = df.iloc[-1]
+        st = data_quality.validate_price(
+            sym, float(last["close"]), int(last["open_time"]),
+            source="candles_cache", now=now, ttl_sec=ttl,
+            volume=float(last["volume"]) if "volume" in last else None)
+        quality[sym] = st
+        if st.ok:
+            prices[sym] = float(last["close"])
+        else:
+            log.warning("latest_prices: pomijam %s — %s (ts=%s, wiek=%s)",
+                        sym, st.reason, st.ts, st.age_sec)
+    return prices, quality
+
+
+def latest_prices(conn, symbols=None):
+    prices, _quality = latest_prices_with_quality(conn, symbols)
     return prices

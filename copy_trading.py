@@ -104,10 +104,22 @@ def fetch_hyperliquid_positions(address, timeout=30):
             break
         time.sleep(2 ** attempt)
     r.raise_for_status()
+    data = r.json()  # nieparsowalny JSON -> wyjątek (błąd, NIE zero pozycji)
+    if not isinstance(data, dict):
+        raise ValueError("hyperliquid: odpowiedź clearinghouseState nie jest obiektem")
+    # Brak klucza assetPositions przy poprawnym JSON = potwierdzone zero
+    # pozycji (OK). Obecny, ale uszkodzony klucz = błąd odpowiedzi.
+    asset_positions = data.get("assetPositions", [])
+    if not isinstance(asset_positions, list):
+        raise ValueError("hyperliquid: assetPositions nie jest listą")
     out = []
-    for ap in r.json().get("assetPositions", []):
+    for ap in asset_positions:
+        if not isinstance(ap, dict) or not isinstance(ap.get("position"), dict):
+            raise ValueError("hyperliquid: uszkodzony wpis assetPositions")
         p = ap["position"]
-        szi = float(p["szi"])
+        if "coin" not in p or "szi" not in p:
+            raise ValueError("hyperliquid: pozycja bez coin/szi")
+        szi = float(p["szi"])  # nieparsowalne szi -> wyjątek (błąd odpowiedzi)
         if szi == 0:
             continue
         out.append({"coin": p["coin"], "side": "LONG" if szi > 0 else "SHORT",
@@ -352,23 +364,54 @@ def copy_signal_for_symbol(conn, symbol):
             "source": "hyperliquid_public_positions"}
 
 
+COPY_PER_SYMBOL_CAP = 0.25  # maks. udział equity portfela w JEDNYM symbolu (łącznie)
+
+
+def _copy_holders(conn, portfolio_id):
+    """symbol -> zbiór inwestorów, od których kopiowana pozycja pochodzi.
+    Źródło: copy_events (investor_id) połączone z orders (symbol zlecenia
+    zakupu) — investor_trade_id bywa NULL, więc złączenie przez
+    investor_trades nie odtwarza pochodzenia pozycji."""
+    holders = {}
+    for r in conn.execute(
+            "SELECT ce.investor_id AS inv, o.symbol AS symbol FROM copy_events ce "
+            "JOIN orders o ON o.order_id = ce.order_id "
+            "WHERE ce.portfolio_id=? AND o.side='BUY'", (portfolio_id,)).fetchall():
+        if r["symbol"]:
+            holders.setdefault(r["symbol"], set()).add(r["inv"])
+    return holders
+
+
 def run_copy_cycle(conn, broker, prices, portfolio_id="main_copy", top_k=5):
     """Papierowe kopiowanie pozycji top inwestorów Hyperliquid:
-    nowe pozycje -> kupno skalowane udziałem w koncie inwestora (cap 25%
-    equity portfela kopiującego); zamknięte przez inwestora -> sprzedaż.
+    nowe pozycje -> kupno skalowane udziałem w koncie inwestora, z limitem
+    ZAGREGOWANYM per symbol: łączny docelowy notional na symbol <= 25%
+    equity portfela (P0-7); zamknięte przez inwestora -> sprzedaż.
+
+    P0-6: snapshot inwestora ma stan OK / ERROR. Brak danych (timeout,
+    HTTP, 429, uszkodzona odpowiedź) to NIE zamknięcie pozycji: pozycje
+    kopiowane od inwestora, którego snapshot się nie udał, nie są w tym
+    cyklu zamykane. Usunięcie inwestora z rankingu też nie jest
+    zamknięciem — pozycje po nim zostają ('investor_dropped_no_action').
     Zwraca listę wykonanych operacji kopiowania."""
     ranked = [r for r in rank_investors(conn) if r["source"] == "hyperliquid"][:top_k]
     pf = broker.get_portfolio(portfolio_id)
-    if not pf or not ranked:
+    if not pf:
         return []
+    ranked_ids = {r["investor_id"] for r in ranked}
     val = broker.equity(portfolio_id, prices)
     equity = val["equity"]
     desired = {}  # (investor, coin) -> {side, share}
+    snapshot_status = {}  # investor_id -> "OK" | "ERROR"
     for r in ranked:
         try:
             positions = snapshot_positions(conn, r["investor_id"])
+            snapshot_status[r["investor_id"]] = "OK"
         except Exception as e:
-            log.warning("copy snapshot %s: %s", r["investor_id"], e)
+            snapshot_status[r["investor_id"]] = "ERROR"
+            log.warning("copy snapshot %s: %s — brak danych to NIE zamknięcie; "
+                        "pozycje tego inwestora zostają w tym cyklu",
+                        r["investor_id"], e)
             continue
         stats = json.loads(conn.execute(
             "SELECT stats FROM investors WHERE investor_id=?",
@@ -381,51 +424,85 @@ def run_copy_cycle(conn, broker, prices, portfolio_id="main_copy", top_k=5):
         "SELECT * FROM positions WHERE portfolio_id=? AND qty>0",
         (portfolio_id,)).fetchall()}
     ops = []
-    copied_keys = {r["investor_id"] + "|" + (r["symbol"] or "")
-                   for r in conn.execute(
-                       "SELECT ce.investor_id, it.symbol FROM copy_events ce "
-                       "LEFT JOIN investor_trades it ON it.id=ce.investor_trade_id "
-                       "WHERE ce.portfolio_id=?", (portfolio_id,)).fetchall()}
+
+    # ---- zakupy: NAJPIERW agregat per symbol, potem wykonanie (P0-7)
+    agg = {}  # symbol -> {"target": notional docelowy, "contributors": [...]}
     for (investor, coin), p in desired.items():
-        symbol = coin + "USDT"
-        price = prices.get(symbol)
-        if price is None or p["side"] != "LONG":
+        if p["side"] != "LONG":
             continue  # broker jest long-only; SHORT kopiujemy jako brak pozycji
+        symbol = coin + "USDT"
+        a = agg.setdefault(symbol, {"target": 0.0, "contributors": []})
+        a["target"] += equity * p["share"]
+        a["contributors"].append((investor, p))
+    for symbol, a in agg.items():
+        price = prices.get(symbol)
+        if price is None:
+            continue  # brak ceny: nie kupujemy i nie wyceniamy istniejącej pozycji
+        cap = equity * COPY_PER_SYMBOL_CAP
+        target = min(a["target"], cap)
+        existing_value = 0.0
         if symbol in open_copies:
-            continue
-        notional = min(equity * p["share"], equity * 0.25)
+            existing_value = float(open_copies[symbol]["qty"]) * float(price)
+        notional = target - existing_value
         if notional < config.MIN_ORDER_USD:
             continue
+        investors = [inv for inv, _ in a["contributors"]]
         did = db.new_decision_id()
         db.log_decision(conn, did, portfolio_id, symbol, "BUY", 0.7,
-                        {"copy_of": investor, "source": "hyperliquid",
-                         "entry_px": p["entry_px"], "share": p["share"]},
+                        {"copy_of": investors, "source": "hyperliquid",
+                         "agg_target": round(target, 2),
+                         "existing_value": round(existing_value, 2),
+                         "cap_pct": COPY_PER_SYMBOL_CAP},
                         "copy_trading:hyperliquid")
         fills = broker.execute(portfolio_id, symbol, "BUY", notional=notional,
                                price=price, decision_id=did, reason="copy:hyperliquid")
         if fills:
-            conn.execute(
-                "INSERT INTO copy_events(investor_id, investor_trade_id, portfolio_id,"
-                " order_id, delay_sec, scale, ts) VALUES (?,?,?,?,?,?,?)",
-                (investor, None, portfolio_id, fills[0]["order_id"], None,
-                 p["share"], db.now()))
-            ops.append({"op": "COPY_BUY", "symbol": symbol, "investor": investor,
+            for investor, p in a["contributors"]:
+                conn.execute(
+                    "INSERT INTO copy_events(investor_id, investor_trade_id,"
+                    " portfolio_id, order_id, delay_sec, scale, ts)"
+                    " VALUES (?,?,?,?,?,?,?)",
+                    (investor, None, portfolio_id, fills[0]["order_id"], None,
+                     p["share"], db.now()))
+            ops.append({"op": "COPY_BUY", "symbol": symbol,
+                        "investor": investors[0] if len(investors) == 1 else None,
+                        "investors": investors,
                         "notional": round(notional, 2)})
-    # zamknięcia: nasza pozycja bez pokrycia w bieżących pozycjach inwestorów
+
+    # ---- zamknięcia (P0-6): sprzedajemy tylko, gdy WSZYSCY inwestorzy,
+    # od których pozycja pochodzi, potwierdzili brak pozycji w UDANYCH
+    # snapshotach tego cyklu. Błąd snapshotu albo zniknięcie inwestora
+    # z rankingu = brak potwierdzenia = brak sprzedaży.
+    holders = _copy_holders(conn, portfolio_id)
     desired_symbols = {coin + "USDT" for (_, coin) in desired}
     for symbol in list(open_copies):
-        if symbol not in desired_symbols:
-            price = prices.get(symbol)
-            if price is None:
-                continue
-            did = db.new_decision_id()
-            db.log_decision(conn, did, portfolio_id, symbol, "SELL", 0.7,
-                            {"reason": "inwestor zamknął pozycję"},
-                            "copy_trading:hyperliquid")
-            fills = broker.execute(portfolio_id, symbol, "SELL", price=price,
-                                   decision_id=did, reason="copy:investor_closed")
-            if fills:
-                ops.append({"op": "COPY_SELL", "symbol": symbol})
+        if symbol in desired_symbols:
+            continue  # co najmniej jeden inwestor nadal trzyma ten symbol
+        sym_holders = holders.get(symbol, set())
+        dropped = sym_holders - ranked_ids
+        if dropped:
+            ops.append({"op": "investor_dropped_no_action", "symbol": symbol,
+                        "investors": sorted(dropped)})
+            continue
+        relevant = sym_holders & ranked_ids
+        if not relevant:
+            # pozycja bez zarejestrowanego pochodzenia (np. sprzed ery
+            # copy_events): wymagamy co najmniej jednego udanego snapshotu
+            relevant = ranked_ids
+        if not relevant or any(snapshot_status.get(i) != "OK" for i in relevant):
+            continue  # brak danych != zamknięcie
+        price = prices.get(symbol)
+        if price is None:
+            continue
+        did = db.new_decision_id()
+        db.log_decision(conn, did, portfolio_id, symbol, "SELL", 0.7,
+                        {"reason": "inwestor zamknął pozycję",
+                         "confirmed_by": sorted(relevant)},
+                        "copy_trading:hyperliquid")
+        fills = broker.execute(portfolio_id, symbol, "SELL", price=price,
+                               decision_id=did, reason="copy:investor_closed")
+        if fills:
+            ops.append({"op": "COPY_SELL", "symbol": symbol})
     conn.commit()
     return ops
 
