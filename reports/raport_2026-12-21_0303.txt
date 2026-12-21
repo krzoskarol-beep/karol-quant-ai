@@ -1,0 +1,53 @@
+KAROL QUANT AI — RAPORT DZIENNY
+Data: 2026-12-21 03:03 (czas lokalny serwera)
+Tryb: PAPER TRADING — kapitał wyłącznie symulacyjny.
+
+1. Łączna wartość portfeli:
+   - Core BTC/ETH: 49537.10 USD
+   - Momentum: 20387.21 USD
+   - Trend Following: 19968.03 USD
+   - Mean Reversion: 19962.65 USD
+   - Breakout: 20000.00 USD
+   - Whale Tracking: 15000.00 USD
+   - Copy Trading: 15000.00 USD
+   - News & Sentiment: 15000.00 USD
+   - Machine Learning: 15000.00 USD
+   - Dynamic Portfolio: 25000.00 USD
+   - Hybrid AI: 24953.31 USD
+   - Cash / Defensive: 29943.98 USD
+   - LAB (100 wariantów) łącznie: 599832.65 USD
+2. Wynik dzienny (transakcje z 24h): 116 transakcji, obrót 226879.33 USD
+3. Wynik od początku (wszystkie portfele): -415.07 USD
+4. Wynik tygodniowy/miesięczny: transakcji w tygodniu: 116; miesiąc = od początku działania systemu (brak dłuższego horyzontu).
+5. Najlepsza strategia: Momentum (main_momentum): 387.21 USD
+6. Najgorsza strategia: Core BTC/ETH (main_core): -462.90 USD
+7. Pięć największych transakcji dnia (wg obrotu):
+   - main_trend BUY ETHUSDT 3.32797 @ 1502.42 (fee 5.00)
+   - main_trend BUY SOLUSDT 84.84344 @ 58.93 (fee 5.00)
+   - main_trend BUY DOGEUSDT 103709.68660 @ 0.05 (fee 5.00)
+   - main_meanrev BUY BTCUSDT 0.10924 @ 45770.03 (fee 5.00)
+   - main_meanrev BUY ETHUSDT 3.32797 @ 1502.42 (fee 5.00)
+8. Pięć najmniejszych transakcji dnia:
+   - lab_012 BUY SOLUSDT 20.36243 @ 58.93 (fee 1.20)
+   - lab_013 BUY ETHUSDT 0.79871 @ 1502.42 (fee 1.20)
+   - lab_013 BUY SOLUSDT 20.36243 @ 58.93 (fee 1.20)
+   - lab_014 BUY ETHUSDT 0.79871 @ 1502.42 (fee 1.20)
+   - lab_014 BUY SOLUSDT 20.36243 @ 58.93 (fee 1.20)
+9. Maksymalne obsunięcie kapitału (snapshoty equity): 0.00%
+10. Łączne prowizje: dziś 226.90 USD; od początku 226.90 USD
+11. Koszt poślizgu: dziś 306.09 USD
+12. Aktualna ekspozycja (średnia portfeli głównych): 35.4%
+13. Poziom ryzyka (Crash Risk): 26.7/100 — umiarkowane
+14. Najciekawsze wykryte okazje (Opportunity Score):
+   - ETHUSDT: 32.4/100
+   - LINKUSDT: 28.2/100
+   - ADAUSDT: 28.1/100
+   - DOGEUSDT: 28.0/100
+   - AVAXUSDT: 26.7/100
+15. Wykryte zagrożenia (Manipulation Risk > 50):
+   - brak istotnych
+16. Błędy AI / incydenty audytora: 0 incydentów; najdroższe typy błędów (counterfactual): brak ocenionych
+17. Czego system nauczył się dzisiaj: oceniono 0 eksperymentów counterfactual/news; w bazie 90 wiadomości; wagi agentów aktualizowane z głosów OOS.
+18. Hipotezy zweryfikowane: patrz experiments (scenariusze alternatywne po horyzontach).
+19. Modele/strategie z dodatnim wynikiem: ['main_momentum']
+20. Stan techniczny: audyty OK 224/224; dane Binance/Yahoo/CoinGecko; backup SQLite wykonywany w diagnostyce.

@@ -1,0 +1,156 @@
+"""Runner pełnego cyklu KAROL QUANT AI (paper trading).
+
+Jeden cykl: pobierz dane RAZ (Market Data Engine) -> analizy (okazje, manipulacje,
+crash, global intel, news) -> konsensus agentów -> Capital Protection ->
+decyzje 12 portfeli głównych + 100 wariantów labu -> ewaluacja eksperymentów ->
+audytor -> diagnostyka -> zapis stanu (SQLite, odporny na restart).
+
+Użycie: python3 run_cycle.py [--skip-news] [--lab-only]
+"""
+import argparse
+import json
+import sys
+import time
+
+import analytics
+import agents
+import auditor
+import config
+import counterfactual
+import db
+import indicators
+import market_data
+import news_engine
+import portfolios
+import protection
+import strategies
+from broker import PaperBroker
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--skip-news", action="store_true")
+    ap.add_argument("--lab-only", action="store_true")
+    args = ap.parse_args()
+
+    t0 = time.time()
+    conn = db.connect()
+    db.init_db(conn)
+    n_main = portfolios.ensure_main_portfolios(conn)
+    n_lab = strategies.ensure_lab(conn)
+    broker = PaperBroker(conn)
+
+    # 1) DANE — jedno pobranie per instrument (współdzielone przez wszystko)
+    raw = market_data.refresh_crypto(conn)
+    macro_raw = market_data.refresh_macro(conn)
+    market = {s: indicators.add_indicators(d) for s, d in raw.items() if d is not None and len(d)}
+    macro = {s: indicators.add_indicators(d) if d is not None and len(d) > 60 else d
+             for s, d in macro_raw.items()}
+    prices = market_data.latest_prices(conn)
+    stable = market_data.fetch_stablecoin_share()
+
+    # 2) KONTEKST per symbol: depth, funding, sentyment, model ML
+    context = {}
+    depths = {}
+    for sym in config.CRYPTO_SYMBOLS:
+        try:
+            depths[sym] = market_data.fetch_depth(sym)
+        except Exception:
+            depths[sym] = {}
+        foi = market_data.fetch_funding_oi(sym)
+        context[sym] = {"depth": depths[sym],
+                        "funding_rate": foi["funding_rate"], "funding": foi}
+    news_stats = {"count": 0, "mean_sentiment": 0.0}
+    if not args.skip_news:
+        news_engine.fetch_feeds(conn, prices)
+        news_stats = news_engine.aggregate_sentiment(conn)
+    ml_model = strategies.train_ml_model(market.get("BTCUSDT"))
+    context["ml_model"] = ml_model
+    for sym in config.CRYPTO_SYMBOLS:
+        context[sym]["sentiment"] = news_stats["mean_sentiment"]
+
+    # 3) ANALIZY
+    known_symbols = market_data.fetch_exchange_info_symbols() if False else None
+    opp, manip = {}, {}
+    for sym, df in market.items():
+        o = analytics.opportunity_score(conn, sym, df, depths.get(sym),
+                                        context[sym].get("funding"), known_symbols)
+        m = analytics.manipulation_risk(conn, sym, df, depths.get(sym))
+        if o: opp[sym] = o["score"]
+        if m: manip[sym] = m["score"]
+    crash_score, crash_band_name, crash_payload = analytics.crash_risk(
+        conn, market, depths, stable.get("stablecoin_share_pct") if stable else None, None)
+    crash_actions = analytics.CRASH_ACTIONS[crash_band_name]
+    gmi = analytics.global_intelligence(conn, market, macro, stable)
+    for sym in config.CRYPTO_SYMBOLS:
+        context[sym].update({"manipulation_score": manip.get(sym, 0),
+                             "crash_band": crash_band_name,
+                             "regime": gmi["regime"], "vix": gmi.get("vix")})
+
+    # 4) KONSENSUS AGENTÓW dla BTC (reprezentatywny) — zapis głosów do bazy
+    consensus_action, consensus_conf, _ = agents.consensus(
+        conn, "BTCUSDT", market.get("BTCUSDT"), context["BTCUSDT"])
+
+    # 5) PORTFELE GŁÓWNE + CAPITAL PROTECTION
+    summary = {"main_ops": {}, "lab_ops": 0, "protection_triggered": []}
+    if not args.lab_only:
+        for pid, name, *_ in portfolios.MAIN_PORTFOLIOS:
+            pf = broker.get_portfolio(pid)
+            eq = broker.equity(pid, prices)
+            prot = protection.update(
+                conn, pid, eq, pf["initial_capital"], variant="C",
+                ctx={"volatility": float(market["BTCUSDT"]["volatility"].iloc[-1] or 0)
+                     if "BTCUSDT" in market else 0.01,
+                     "crash_score": crash_score})
+            if prot["triggered"]:
+                for pos in broker.positions(pid):  # zamknięcie cyklu (rozdz. 25)
+                    broker.execute(pid, pos["symbol"], "SELL",
+                                   price=prices.get(pos["symbol"]), reason="capital_protection")
+                summary["protection_triggered"].append(pid)
+                continue
+            allow = crash_actions["allow_buys"]
+            ops = portfolios.run_portfolio_decisions(conn, broker, pid, market, context,
+                                                     allow_buys=allow)
+            summary["main_ops"][pid] = ops
+            for op in ops:
+                if op.get("op") in ("BUY", "SELL"):
+                    did = db.new_decision_id()
+                    counterfactual.register_for_decision(
+                        conn, did, pid, op["symbol"], op["op"],
+                        prices.get(op["symbol"], 0))
+
+    # 6) LAB — 100 wariantów na tych samych danych (zero dodatkowych pobrań)
+    lab_pids = [r["id"] for r in conn.execute(
+        "SELECT id FROM portfolios WHERE kind='lab'").fetchall()]
+    for pid in lab_pids:
+        ops = portfolios.run_portfolio_decisions(conn, broker, pid, market, context,
+                                                 allow_buys=crash_actions["allow_buys"])
+        summary["lab_ops"] += len(ops)
+
+    # 7) EKSPERYMENTY: ewaluacja dojrzałych counterfactual + news impact
+    cf_done = counterfactual.evaluate_due(conn, prices)
+    ni_done = news_engine.evaluate_news_impacts(conn, prices)
+
+    # 8) AUDYTOR + DIAGNOSTYKA
+    audit = auditor.run_audit(conn, prices)
+    diag = auditor.diagnostics(conn)
+
+    out = {
+        "cycle_seconds": round(time.time() - t0, 1),
+        "main_portfolios": n_main, "lab_variants": n_lab,
+        "prices": prices, "crash": {"score": crash_score, "band": crash_band_name},
+        "regime": gmi["regime"], "consensus_btc": [consensus_action, consensus_conf],
+        "news": news_stats, "opportunities": opp, "manipulation": manip,
+        "counterfactual_evaluated": cf_done, "news_impacts_evaluated": ni_done,
+        "audit_all_ok": audit["all_ok"], "audit_incidents": audit["incidents"],
+        "diagnostics_ok": diag["ok"],
+        "market_data": market_data.stats(),
+        "summary": summary,
+    }
+    print(json.dumps(out, ensure_ascii=False, indent=1, default=str))
+    conn.close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

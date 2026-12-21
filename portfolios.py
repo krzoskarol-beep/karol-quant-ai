@@ -1,0 +1,116 @@
+"""12 portfeli głównych paper trading (rdzeń) + logika cyklu decyzyjnego portfeli.
+
+Każdy portfel: własny kapitał startowy, reguły ryzyka i strategia sygnałowa
+(mapowana na rodziny z AI QUANT LAB). Decyzje przechodzą przez filtr Crash Risk
+oraz Capital Protection, zanim trafią do Paper Brokera.
+"""
+import json
+
+import config
+import db
+import strategies
+
+MAIN_PORTFOLIOS = [
+    # id, nazwa, kapitał, rodzina sygnałowa, opis reguł
+    ("main_core", "Core BTC/ETH", 50000.0, "TRD", "tylko BTC/ETH, trend 50/200, niskie ryzyko"),
+    ("main_momentum", "Momentum", 20000.0, "MOM", "EMA cross + momentum 10 barów"),
+    ("main_trend", "Trend Following", 20000.0, "TRD", "EMA 20/50 nad EMA200"),
+    ("main_meanrev", "Mean Reversion", 20000.0, "MRV", "Bollinger + RSI oversold/overbought"),
+    ("main_breakout", "Breakout", 20000.0, "BRK", "Donchian breakout z potwierdzeniem wolumenu"),
+    ("main_whale", "Whale Tracking", 15000.0, "WHL", "anomalie wolumenu + funding"),
+    ("main_copy", "Copy Trading", 15000.0, "CPY", "kopiuje najlepszą rodzinę labu (MOM)"),
+    ("main_news", "News & Sentiment", 15000.0, "NWS", "sentyment RSS + potwierdzenie ceny"),
+    ("main_ml", "Machine Learning", 15000.0, "MLX", "regresja logistyczna na cechach wskaźników"),
+    ("main_dynamic", "Dynamic Portfolio", 25000.0, "DPM", "rotacja do najsilniejszych trendów"),
+    ("main_hybrid", "Hybrid AI", 25000.0, "HYB", "głosowanie MOM+MRV+BRK"),
+    ("main_defensive", "Cash / Defensive", 30000.0, "MRV", "tylko skrajne wyprzedanie; większość w gotówce"),
+]
+
+MAIN_RISK = {"max_position_pct": 0.25, "stop_loss_pct": 0.10,
+             "trail_pct": 0.06, "max_positions": 4}
+
+
+def ensure_main_portfolios(conn):
+    for pid, name, capital, family, desc in MAIN_PORTFOLIOS:
+        if not conn.execute("SELECT 1 FROM portfolios WHERE id=?", (pid,)).fetchone():
+            params = strategies._variant_params(family, 4)
+            params["family_ref"] = family
+            params["description"] = desc
+            conn.execute(
+                "INSERT INTO portfolios(id, kind, name, family, version, params, risk_rules,"
+                " initial_capital, cash, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (pid, "main", name, family, f"{family}-MAIN v1",
+                 json.dumps(params), json.dumps(MAIN_RISK), capital, capital, db.now()))
+    conn.commit()
+    return conn.execute("SELECT COUNT(*) c FROM portfolios WHERE kind='main'").fetchone()["c"]
+
+
+def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True):
+    """Jeden przebieg decyzyjny portfela na współdzielonych danych rynkowych.
+
+    market: {symbol: df po wskaźnikach}; context: {symbol: {funding_rate, sentiment, ml_model}}
+    Zwraca listę wykonanych operacji.
+    """
+    pf = broker.get_portfolio(pid)
+    if not pf or pf["status"] != "active":
+        return []
+    params = json.loads(pf["params"])
+    risk = json.loads(pf["risk_rules"])
+    code = pf["family"]
+    prices = {s: float(d["close"].iloc[-1]) for s, d in market.items() if len(d)}
+    equity = broker.equity(pid, prices)
+    ops = []
+
+    # trailing stopy najpierw (reakcja na spadki niezależna od sygnałów)
+    stops = broker.update_trailing_stops(pid, prices, risk.get("trail_pct", 0.06))
+    ops.extend({"op": "trailing_stop", **s} for s in stops)
+
+    pool = params.get("symbol_pool", config.CRYPTO_SYMBOLS)
+    if pid == "main_core":
+        pool = ["BTCUSDT", "ETHUSDT"]
+    held = {p["symbol"] for p in broker.positions(pid)}
+
+    for sym in pool:
+        df = market.get(sym)
+        if df is None or len(df) < 30:
+            continue
+        ctx = dict(context.get(sym, {}))
+        ctx["ml_model"] = context.get("ml_model")
+        action, conf, ev = strategies.signal_for(code, params, df, ctx)
+        price = prices[sym]
+        did = db.new_decision_id()
+        db.log_decision(conn, did, pid, sym, action, conf, ev, f"strategy:{pf['version']}")
+        pos = broker.get_position(pid, sym)
+        last = df.iloc[-1]
+        move = float(last["ret_1"] or 0.0)
+        vol = float(last["volatility"] or 0.0)
+
+        # stop-loss twardy
+        if pos and price < pos["avg_price"] * (1 - risk.get("stop_loss_pct", 0.10)):
+            fills = broker.execute(pid, sym, "SELL", price=price, decision_id=did,
+                                   reason="stop_loss", market_move_pct=move, volatility=vol)
+            if fills:
+                ops.append({"op": "stop_loss", "symbol": sym})
+            continue
+
+        if action == "BUY" and allow_buys and sym not in held:
+            if len(held) >= risk.get("max_positions", 4):
+                continue
+            notional = min(equity * risk.get("max_position_pct", 0.25),
+                           broker.get_portfolio(pid)["cash"])
+            fills = broker.execute(pid, sym, "BUY", notional=notional, price=price,
+                                   decision_id=did, reason=f"signal:{code}",
+                                   market_move_pct=move, volatility=vol)
+            if fills:
+                ops.append({"op": "BUY", "symbol": sym, "notional": notional})
+                held.add(sym)
+        elif action == "SELL" and pos:
+            fills = broker.execute(pid, sym, "SELL", price=price, decision_id=did,
+                                   reason=f"signal:{code}",
+                                   market_move_pct=move, volatility=vol)
+            if fills:
+                ops.append({"op": "SELL", "symbol": sym})
+                held.discard(sym)
+    broker.snapshot_equity(pid, prices)
+    conn.commit()
+    return ops

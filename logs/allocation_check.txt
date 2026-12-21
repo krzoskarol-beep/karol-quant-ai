@@ -1,0 +1,8 @@
+equal_weight suma = 1.0 | wagi: {'BTC': 0.25, 'ETH': 0.25, 'SOL': 0.25, 'XRP': 0.25}
+risk_parity suma = 0.9999 | wagi: {'BTC': 0.3976, 'ETH': 0.2546, 'SOL': 0.1956, 'XRP': 0.1521}
+inverse_volatility suma = 0.9999 | wagi: {'BTC': 0.4127, 'ETH': 0.2474, 'SOL': 0.1967, 'XRP': 0.1431}
+minimum_variance suma = 1.0 | wagi: {'BTC': 0.25, 'ETH': 0.25, 'SOL': 0.25, 'XRP': 0.25}
+hrp suma = 0.9999 | wagi: {'BTC': 0.4127, 'ETH': 0.2474, 'SOL': 0.1967, 'XRP': 0.1431}
+fractional_kelly suma = 1.0 | wagi: {'BTC': 0.0, 'ETH': 0.0, 'SOL': 0.0, 'XRP': 0.0}
+signal_quality suma = 1.0 | wagi: {'BTC': 0.25, 'ETH': 0.25, 'SOL': 0.25, 'XRP': 0.25}
+risk contributions RP: [0.25, 0.25, 0.25, 0.25] (cel ~0.25 każdy)

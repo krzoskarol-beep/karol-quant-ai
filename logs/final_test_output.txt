@@ -1,0 +1,28 @@
+[OK] Pobiera rzeczywiste ceny (Binance) BTC świec: 500, ostatnia cena: 45712.71 USD
+[OK] Zapisuje dane w bazie (SQLite candles) wierszy świec: 4000
+[OK] Dane makro Yahoo (S&P/VIX/złoto/ropa/DXY) tickery: ['^GSPC', '^IXIC', '^VIX', 'GC=F', 'CL=F', 'DX-Y.NYB']
+[OK] 12 portfeli głównych n=12
+[OK] 100 wariantów badawczych labu n=100
+[OK] Kapitał labu = 600 000 USD suma=600000.0
+[OK] Symulowane zakupy wykonywane chunki: 3
+[OK] Prowizje naliczane poprawnie (0,1%) przykład fee=4.00 od gross=4000.00
+[OK] Częściowe realizacje (partial fills) dla zlecenia 12 000 USD flagi partial: [1, 1, 1]
+[OK] Reakcja na spadki (sprzedaż po -3% z podwyższonym poślizgiem) sprzedano chunków: 3
+[OK] Trailing stop aktualizowany i wykonywany stop po wzroście ustawiony: True, wykonany przy spadku: 1
+[OK] Decyzje portfeli głównych + labu generują transakcje transakcji łącznie: 116 (main ops 17, lab ops 73)
+[OK] Model ML trenuje się (regresja logistyczna numpy) 
+[OK] Crash Risk Engine liczy score 0-100 score=30.3, pasmo=umiarkowane
+[OK] Early Opportunity Detector (score + składniki) BTC score=24.8
+[OK] Detektor manipulacji (Risk Score) BTC risk=3.0
+[OK] Backtest na historycznych świecach działa PnL=-461.37, transakcji=5, PF=0.0
+[OK] Walk-forward (OOS) działa foldy=3, mean PnL=-56.02
+[OK] Ranking ewolucji + podział 20/30/30/20 keep=20, optimize=30, combine=30, explore=20
+[OK] Readiness LEVEL przypisywany (uczciwie <= 2 na starcie) main_core=L1
+[OK] Pamięć: wyszukiwanie podobnych sytuacji podobnych=30, mediana wyniku=-0.242%
+[OK] Audytor: spójność księgowa wszystkich portfeli audytowano=112, incydenty=[]
+[OK] Diagnostyka + backup bazy backup_ok=True
+[OK] Raport dzienny generuje się (20 punktów) plik=raport_2026-12-21_0301.txt
+[OK] Dashboard HTML generuje się rozmiar=3712 B
+[OK] Restart odtwarza stan (nowe połączenie do tej samej bazy) portfele=112, transakcje=116
+
+=== PODSUMOWANIE: 26/26 zaliczonych ===

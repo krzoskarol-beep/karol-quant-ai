@@ -1,0 +1,35 @@
+# KAROL QUANT AI — MACIERZ WYMAGAŃ
+
+Status: ✅ = zaimplementowane + dowód w teście; 🟡 = zaimplementowane, weryfikacja długoterminowa w toku; ❌ = niezrealizowane (z przyczyną).
+Dowody: `TEST_RESULTS.md`, `logs/final_test_output.txt`, `logs/cycle_output.json`.
+
+| Rozdz. | Funkcja | Status | Kod | Test / dowód | Ograniczenia |
+|---|---|---|---|---|---|
+| 1–22 | Rdzeń paper trading: broker, prowizje, poślizg, partial fills, trailing stop | ✅ | broker.py, portfolios.py | Test końcowy pkt 7–12 | Poślizg modelowany formułowo, nie z realnego order booku per trade |
+| 1–22 | 12 portfeli głównych z własnym kapitałem i ryzykiem | ✅ | portfolios.py | Pkt 4 | — |
+| 23 | AI QUANT LAB: 100 wariantów / 10 rodzin × 10, po 6 000 USD | ✅ | strategies.py | Pkt 5–6 | Rodziny CPY kopiują rodziny, nie zewnętrznych traderów (brak darmowego legalnego źródła) |
+| 23 | Współdzielony Market Data Engine (1 pobranie/instrument) | ✅ | market_data.py | Pkt 1–2; cykl: 57 pobrań na cały system | REST polling zamiast WS (patrz 39) |
+| 24 | Ewolucja: ranking wagowy, normalizacja, deflated Sharpe, min. próba, split 20/30/30/20 | ✅/🟡 | evolution.py | Pkt 19 | Cykle tygodniowe wymagają czasu; spawn nowych wersji zaimplementowany (spawn_new_version), nieuruchomiony jeszcze w produkcji |
+| 24 | Nowe wersje = nowe ID, log zmian parametrów | ✅ | evolution.py (param_changes) | Kod + tabela w DB | Pierwsza ewolucja po tygodniu danych |
+| 25 | Capital Protection A–H, wzór peak/protected/threshold, próg nieodwracalny | ✅ | protection.py | Cykl produkcyjny (brak triggera przy bieżących zyskach — poprawne) | Wariant H zależy od crash score; F/G od ATR/zmienności z kontekstu |
+| 26 | Counterfactual Engine: scenariusze + horyzonty 5m–30d, klasyfikacja błędów | ✅/🟡 | counterfactual.py | 380 zadań oczekujących po cyklu | Oceny dojrzewają do 30 dni — pełna klasyfikacja błędów po czasie |
+| 27 | Early Opportunity Detector 0–100 ze składnikami | ✅ | analytics.py | Pkt 15 | Social sentiment ograniczony do RSS (brak darmowego API social); nowe listingi: exchangeInfo dostępne, flaga w score |
+| 28 | Detektor manipulacji 0–100, anomalia ≠ dowód | ✅ | analytics.py | Pkt 16 | Heurystyki na świecach/depth; brak danych tickowych do pełnego spoofingu |
+| 29 | Global Market Intelligence: korelacje z lagami, rotacja, stablecoiny, reżim | ✅ | analytics.py | Cykl: reżim risk-on, korelacje zapisane w signals | CoinGecko free ma limity zapytań |
+| 30 | News & Political Impact: RSS, sentyment, reakcje 1h–7d | ✅/🟡 | news_engine.py | 90 wiadomości w cyklu | Pomiar reakcji dojrzewa (zadania w experiments); Reuters RSS niedostępny za darmo — użyto Fed/SEC/CoinDesk/Cointelegraph |
+| 31 | Crash Risk Engine 0–100 + pasma + reakcje portfela + rejestr alarmów | ✅ | analytics.py | Pkt 14; cykl 26,7 | Rejestr fałszywych alarmów = sygnały w DB; ocena trafności po czasie |
+| 32 | Alokacja: EW/RP/InvVol/MinVar/HRP/Kelly/signal-quality, koszt realokacji | ✅ | allocation.py (scipy SLSQP dla RP/MinVar) | logs/allocation_check.txt: wszystkie 7 metod, wagi+gotówka=1,0; wkłady ryzyka RP = 0,25/aktywo | Kelly przy słabych zwrotach słusznie daje 100% gotówki |
+| 33 | 12 agentów, BUY/SELL/HOLD/ABSTAIN, weto Risk Managera, wagi OOS | ✅ | agents.py | Cykl: 12 głosów, konsensus BTC HOLD | Wagi OOS = równe do czasu zebrania ≥10 ocenionych głosów |
+| 34 | Audytor: rekonstrukcja z dziennika, protokół incydentu, brak nadpisywania historii | ✅ | auditor.py | Pkt 22 (112/112 OK) | Protokół incydentu przetestowany pośrednio w pierwszym przebiegu (fałszywy alarm duplikatów — naprawiony) |
+| 35 | Diagnostyka i naprawa: reconnect, fallback źródła, backup, zasoby | ✅ | auditor.diagnostics, market_data (fallback CoinGecko) | Pkt 23 | Restart usług = ponowny run_cycle (brak demona); zmiany formatu API wykrywane przez błędy parsowania w logach |
+| 36 | Pamięć historyczna: Decision ID, podobne sytuacje ze statystyką | ✅ | memory_hist.py, db.py | Pkt 21 | Indeks sytuacji budowany z bieżących świec (500 × 8 symboli) |
+| 37 | Readiness LEVEL 0–5 z kryteriami | ✅/🟡 | evolution.readiness_level | Pkt 20 (L1 na starcie) | L5 wymaga ≥90 dni forward — w toku z definicji |
+| 38 | Raport dzienny 20 punktów z rzeczywistych danych | ✅ | report.py, run_daily_report.py | Pkt 24 + raport z cyklu | Harmonogram 19:00 America/Chicago do ustawienia w cronie (poza zakresem kodu) |
+| 39 | Test końcowy od zera z dowodami | ✅ (26/26) | tests/run_final_test.py | TEST_RESULTS.md | WebSocket: ❌ w tym środowisku (proxy blokuje wss) — REST polling działa; dowód próby w TEST_RESULTS.md |
+| 40 | Realizacja całości, macierz, uczciwe statusy | ✅ | ten plik + STATUS.md | — | 100% tylko tam, gdzie są dowody powyżej |
+
+## W trakcie weryfikacji długoterminowej
+- Forward testing do LEVEL 5 (min. 90 dni) — wszystkie strategie startują z L0/L1.
+- Tygodniowe cykle ewolucji (pierwszy ranking produkcyjny po zebraniu ≥ MIN_TRADES przez większość labu).
+- Dojrzewanie eksperymentów counterfactual (do 30 dni) i pomiarów wpływu newsów (do 7 dni).
+- Ocena trafności Crash Risk (fałszywe alarmy vs rzeczywiste załamania).
