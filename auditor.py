@@ -8,67 +8,103 @@ wznowienie dopiero po poprawnej kontroli. Historii się NIE nadpisuje.
 """
 import json
 import os
+from decimal import Decimal
 
 import config
 import db
+from money import D
+
+KNOWN_FEE_RATES = sorted({config.FEE_RATE} | set(config.EXCHANGE_FEES.values()))
 
 
 def recompute_from_journal(conn, pid):
-    """Niezależna rekonstrukcja: gotówka i pozycje wyłącznie z tabeli trades."""
+    """Niezależna rekonstrukcja: gotówka i pozycje wyłącznie z tabeli trades.
+    Arytmetyka w Decimal (Etap 1 audytu) — bez dryfu float."""
     pf = conn.execute("SELECT * FROM portfolios WHERE id=?", (pid,)).fetchone()
     if not pf:
         return None
-    cash = pf["initial_capital"]
+    cash = D(pf["initial_capital"])
     pos = {}
     for t in conn.execute("SELECT * FROM trades WHERE portfolio_id=? ORDER BY id", (pid,)):
         if t["side"] == "BUY":
-            cash -= t["gross"] + t["fee"]
-            q, a = pos.get(t["symbol"], (0.0, 0.0))
-            nq = q + t["qty"]
-            pos[t["symbol"]] = (nq, (q * a + t["qty"] * t["price"]) / nq if nq else 0.0)
+            cash -= D(t["gross"]) + D(t["fee"])
+            q, a = pos.get(t["symbol"], (Decimal(0), Decimal(0)))
+            nq = q + D(t["qty"])
+            pos[t["symbol"]] = (nq, (q * a + D(t["qty"]) * D(t["price"])) / nq if nq else Decimal(0))
         else:
-            cash += t["gross"] - t["fee"]
-            q, a = pos.get(t["symbol"], (0.0, 0.0))
-            pos[t["symbol"]] = (q - t["qty"], a)
-    return {"cash": cash, "positions": {s: v[0] for s, v in pos.items() if v[0] > 1e-9}}
+            cash += D(t["gross"]) - D(t["fee"])
+            q, a = pos.get(t["symbol"], (Decimal(0), Decimal(0)))
+            pos[t["symbol"]] = (q - D(t["qty"]), a)
+    return {"cash": float(cash),
+            "positions": {s: float(v[0]) for s, v in pos.items() if v[0] > D("0.00000001")}}
+
+
+def reconcile(conn, pid):
+    """Niezależne uzgodnienie salda (Etap 1.4): stan bieżący vs pełna historia
+    transakcji. Zwraca dict z różnicami; ok=False przy rozbieżności > 0,01 USD
+    (gotówka) lub > 1e-6 (ilości)."""
+    pf = conn.execute("SELECT * FROM portfolios WHERE id=?", (pid,)).fetchone()
+    if not pf:
+        return {"portfolio": pid, "ok": False, "error": "brak portfela"}
+    rec = recompute_from_journal(conn, pid)
+    cash_diff = abs(D(pf["cash"]) - D(rec["cash"]))
+    live = {r["symbol"]: r["qty"] for r in conn.execute(
+        "SELECT * FROM positions WHERE portfolio_id=? AND qty>0", (pid,))}
+    pos_diffs = {}
+    for sym in set(live) | set(rec["positions"]):
+        d = abs(D(live.get(sym, 0)) - D(rec["positions"].get(sym, 0)))
+        if d > D("0.000001"):
+            pos_diffs[sym] = float(d)
+    return {"portfolio": pid, "ok": cash_diff <= D("0.01") and not pos_diffs,
+            "cash_db": pf["cash"], "cash_journal": rec["cash"],
+            "cash_diff": float(cash_diff), "position_diffs": pos_diffs}
 
 
 def audit_portfolio(conn, pid, prices):
     pf = conn.execute("SELECT * FROM portfolios WHERE id=?", (pid,)).fetchone()
-    issues = []
-    rec = recompute_from_journal(conn, pid)
-    if abs(rec["cash"] - pf["cash"]) > 0.51:
-        issues.append(f"gotówka: baza={pf['cash']:.2f} dziennik={rec['cash']:.2f}")
+    issues, warnings = [], []
+    rec_result = reconcile(conn, pid)
+    if not rec_result["ok"]:
+        if rec_result["cash_diff"] > 0.01:
+            issues.append(f"gotówka: baza={rec_result['cash_db']:.2f} "
+                          f"dziennik={rec_result['cash_journal']:.2f}")
+        for sym, d in rec_result["position_diffs"].items():
+            issues.append(f"pozycja {sym}: rozbieżność ilości {d}")
     live = {r["symbol"]: r["qty"] for r in conn.execute(
         "SELECT * FROM positions WHERE portfolio_id=? AND qty>0", (pid,))}
-    for sym in set(live) | set(rec["positions"]):
-        if abs(live.get(sym, 0) - rec["positions"].get(sym, 0)) > 1e-6:
-            issues.append(f"pozycja {sym}: baza={live.get(sym, 0)} dziennik={rec['positions'].get(sym, 0)}")
-    # prowizje: każda transakcja ma fee = gross * FEE_RATE (tolerancja na chunki)
-    bad_fees = conn.execute(
-        "SELECT COUNT(*) c FROM trades WHERE portfolio_id=? AND ABS(fee - gross*?) > 0.02",
-        (pid, config.FEE_RATE)).fetchone()["c"]
+    # prowizje: fee/gross musi odpowiadać jednej ze znanych stawek (legacy/exchange)
+    bad_fees = 0
+    for t in conn.execute("SELECT gross, fee FROM trades WHERE portfolio_id=?", (pid,)):
+        if t["gross"] and not any(abs(t["fee"] - t["gross"] * r) <= max(0.02, t["gross"] * 0.0005)
+                                  for r in KNOWN_FEE_RATES):
+            bad_fees += 1
     if bad_fees:
         issues.append(f"prowizje: {bad_fees} transakcji z nietypową prowizją")
-    # duplikaty: identyczne transakcje podejrzane dopiero, gdy ich liczba przekracza
-    # liczbę chunków jednego zlecenia częściowego (równe chunki partial fills są legalne)
-    dups = conn.execute(
+    # duplikaty wykonań: ten sam decision_id w więcej niż jednym zleceniu = błąd
+    # idempotencji (Etap 1.1). Równe chunki partial fills w obrębie jednego
+    # zlecenia są legalne.
+    dup_orders = conn.execute(
         "SELECT COUNT(*) c FROM (SELECT 1 FROM trades WHERE portfolio_id=? "
-        "GROUP BY ts, symbol, side, qty, price "
-        "HAVING COUNT(*) > ? AND SUM(partial) < COUNT(*))",
-        (pid, config.PARTIAL_FILL_CHUNKS)).fetchone()["c"]
-    if dups:
-        issues.append(f"duplikaty: {dups} grup podejrzanych transakcji")
-    # limity ryzyka: pojedyncza pozycja <= max_position_pct equity (z tolerancją)
+        "AND decision_id IS NOT NULL AND order_id IS NOT NULL "
+        "GROUP BY decision_id HAVING COUNT(DISTINCT order_id) > 1)",
+        (pid,)).fetchone()["c"]
+    if dup_orders:
+        issues.append(f"duplikaty: {dup_orders} decyzji z wieloma zleceniami")
+    # limity ryzyka — tylko dla pozycji z ceną; brak ceny = ostrzeżenie o wycenie,
+    # NIE podstawianie zera ani avg_price (Etap 1.2)
     risk = json.loads(pf["risk_rules"])
-    eq = pf["cash"] + sum(q * prices.get(s, 0) for s, q in live.items())
+    missing = [s for s in live if not prices.get(s)]
+    if missing:
+        warnings.append(f"brak cen (wycena niekompletna): {missing}")
+    eq = pf["cash"] + sum(q * prices[s] for s, q in live.items() if prices.get(s))
     for s, q in live.items():
-        if eq > 0 and q * prices.get(s, 0) / eq > risk.get("max_position_pct", 0.25) + 0.15:
+        if prices.get(s) and eq > 0 and q * prices[s] / eq > risk.get("max_position_pct", 0.25) + 0.15:
             issues.append(f"limit ryzyka: {s} przekracza max_position_pct")
     ok = not issues
-    db.log_audit(conn, "audit", ok, {"portfolio": pid, "issues": issues})
+    db.log_audit(conn, "audit", ok, {"portfolio": pid, "issues": issues,
+                                     "warnings": warnings})
     conn.commit()
-    return {"portfolio": pid, "ok": ok, "issues": issues}
+    return {"portfolio": pid, "ok": ok, "issues": issues, "warnings": warnings}
 
 
 def run_audit(conn, prices):

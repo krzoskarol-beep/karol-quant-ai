@@ -1,0 +1,109 @@
+{
+ "cycle_seconds": 14.7,
+ "main_portfolios": 12,
+ "lab_variants": 100,
+ "prices": {
+  "BTCUSDT": 45723.87,
+  "ETHUSDT": 1500.65,
+  "SOLUSDT": 58.92,
+  "XRPUSDT": 0.7672,
+  "DOGEUSDT": 0.04818,
+  "ADAUSDT": 0.1308,
+  "LINKUSDT": 7.756,
+  "AVAXUSDT": 5.901
+ },
+ "crash": {
+  "score": 26.7,
+  "band": "umiarkowane"
+ },
+ "regime": "risk-on",
+ "consensus_btc": [
+  "HOLD",
+  0.082
+ ],
+ "news": {
+  "mean_sentiment": -0.081,
+  "count": 90
+ },
+ "opportunities": {
+  "BTCUSDT": 23.2,
+  "ETHUSDT": 32.4,
+  "SOLUSDT": 26.4,
+  "XRPUSDT": 26.4,
+  "DOGEUSDT": 28.0,
+  "ADAUSDT": 28.1,
+  "LINKUSDT": 28.2,
+  "AVAXUSDT": 26.7
+ },
+ "manipulation": {
+  "BTCUSDT": 0.0,
+  "ETHUSDT": 0.0,
+  "SOLUSDT": 1.0,
+  "XRPUSDT": 0.8,
+  "DOGEUSDT": 1.2,
+  "ADAUSDT": 4.6,
+  "LINKUSDT": 0.8,
+  "AVAXUSDT": 1.0
+ },
+ "counterfactual_evaluated": 0,
+ "news_impacts_evaluated": 0,
+ "audit_all_ok": true,
+ "audit_incidents": [],
+ "diagnostics_ok": true,
+ "market_data": {
+  "fetches": 57,
+  "cache_hits": 8,
+  "errors": [
+   "funding BTCUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT",
+   "oi BTCUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT",
+   "funding BTCUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=BTCUSDT",
+   "oi BTCUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=BTCUSDT",
+   "funding ETHUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=ETHUSDT",
+   "oi ETHUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=ETHUSDT",
+   "funding ETHUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=ETHUSDT",
+   "oi ETHUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=ETHUSDT",
+   "funding SOLUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=SOLUSDT",
+   "oi SOLUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=SOLUSDT",
+   "funding SOLUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=SOLUSDT",
+   "oi SOLUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=SOLUSDT",
+   "funding XRPUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=XRPUSDT",
+   "oi XRPUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=XRPUSDT",
+   "funding XRPUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=XRPUSDT",
+   "oi XRPUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=XRPUSDT",
+   "funding DOGEUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=DOGEUSDT",
+   "oi DOGEUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=DOGEUSDT",
+   "funding DOGEUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=DOGEUSDT",
+   "oi DOGEUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=DOGEUSDT",
+   "funding ADAUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=ADAUSDT",
+   "oi ADAUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=ADAUSDT",
+   "funding ADAUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=ADAUSDT",
+   "oi ADAUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=ADAUSDT",
+   "funding LINKUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=LINKUSDT",
+   "oi LINKUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=LINKUSDT",
+   "funding LINKUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=LINKUSDT",
+   "oi LINKUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=LINKUSDT",
+   "funding AVAXUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=AVAXUSDT",
+   "oi AVAXUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=AVAXUSDT",
+   "funding AVAXUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/premiumIndex?symbol=AVAXUSDT",
+   "oi AVAXUSDT: 451 Client Error:  for url: https://fapi.binance.com/fapi/v1/openInterest?symbol=AVAXUSDT"
+  ]
+ },
+ "summary": {
+  "main_ops": {
+   "main_core": [],
+   "main_momentum": [],
+   "main_trend": [],
+   "main_meanrev": [],
+   "main_breakout": [],
+   "main_whale": [],
+   "main_copy": [],
+   "main_news": [],
+   "main_ml": [],
+   "main_dynamic": [],
+   "main_hybrid": [],
+   "main_defensive": []
+  },
+  "lab_ops": 0,
+  "protection_triggered": []
+ }
+}

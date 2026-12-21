@@ -58,7 +58,11 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
     risk = json.loads(pf["risk_rules"])
     code = pf["family"]
     prices = {s: float(d["close"].iloc[-1]) for s, d in market.items() if len(d)}
-    equity = broker.equity(pid, prices)
+    valuation = broker.equity(pid, prices)
+    equity = valuation["equity"]
+    if not valuation["complete"]:
+        # wycena niekompletna: decyzje zależne od equity są zablokowane (Etap 1.2)
+        allow_buys = False
     ops = []
 
     # trailing stopy najpierw (reakcja na spadki niezależna od sygnałów)
@@ -74,10 +78,12 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
         df = market.get(sym)
         if df is None or len(df) < 30:
             continue
+        price = prices.get(sym)
+        if price is None:
+            continue  # brak ceny = decyzja dla tego symbolu zablokowana (Etap 1.2)
         ctx = dict(context.get(sym, {}))
         ctx["ml_model"] = context.get("ml_model")
         action, conf, ev = strategies.signal_for(code, params, df, ctx)
-        price = prices[sym]
         did = db.new_decision_id()
         db.log_decision(conn, did, pid, sym, action, conf, ev, f"strategy:{pf['version']}")
         pos = broker.get_position(pid, sym)

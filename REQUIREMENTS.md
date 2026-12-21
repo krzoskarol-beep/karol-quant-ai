@@ -24,9 +24,18 @@ Dowody: `TEST_RESULTS.md`, `logs/final_test_output.txt`, `logs/cycle_output.json
 | 35 | Diagnostyka i naprawa: reconnect, fallback źródła, backup, zasoby | ✅ | auditor.diagnostics, market_data (fallback CoinGecko) | Pkt 23 | Restart usług = ponowny run_cycle (brak demona); zmiany formatu API wykrywane przez błędy parsowania w logach |
 | 36 | Pamięć historyczna: Decision ID, podobne sytuacje ze statystyką | ✅ | memory_hist.py, db.py | Pkt 21 | Indeks sytuacji budowany z bieżących świec (500 × 8 symboli) |
 | 37 | Readiness LEVEL 0–5 z kryteriami | ✅/🟡 | evolution.readiness_level | Pkt 20 (L1 na starcie) | L5 wymaga ≥90 dni forward — w toku z definicji |
-| 38 | Raport dzienny 20 punktów z rzeczywistych danych | ✅ | report.py, run_daily_report.py | Pkt 24 + raport z cyklu | Harmonogram 19:00 America/Chicago do ustawienia w cronie (poza zakresem kodu) |
+| 38 | Raport dzienny 20 punktów z rzeczywistych danych | ✅ | report.py, run_daily_report.py | Pkt 24 + raport z cyklu | Harmonogram 19:00 America/Chicago aktywny (cron poza kodem) |
 | 39 | Test końcowy od zera z dowodami | ✅ (26/26) | tests/run_final_test.py | TEST_RESULTS.md | WebSocket: ❌ w tym środowisku (proxy blokuje wss) — REST polling działa; dowód próby w TEST_RESULTS.md |
 | 40 | Realizacja całości, macierz, uczciwe statusy | ✅ | ten plik + STATUS.md | — | 100% tylko tam, gdzie są dowody powyżej |
+
+## AUDYT — etapy napraw (gałąź audit-fixes)
+| Etap | Zakres | Status | Dowód |
+|---|---|---|---|
+| A1 | Idempotencja wykonań (order_id, idempotency_key, atomowe transakcje, test 100 równoległych prób) | ✅ | tests/test_stage1_accounting.py (14/14) |
+| A1 | equity() bez fallbacku avg_price: wycena niekompletna/stale/ostrzeżenie/blokada decyzji | ✅ | testy + tabela valuations |
+| A1 | Decimal w księgowości (money.py) + reconcile z pełnej historii (Decimal) | ✅ | reconcile 112/112 na kopii produkcji |
+| A1 | Budżet zakupu obejmuje prowizję (INCLUDE_FEE_IN_BUDGET) | ✅ | test_budget_includes_fee |
+| A2–A13 | kolejne etapy wg AUDIT_PROGRESS.md | 🟡 w toku | AUDIT_PROGRESS.md |
 
 ## W trakcie weryfikacji długoterminowej
 - Forward testing do LEVEL 5 (min. 90 dni) — wszystkie strategie startują z L0/L1.

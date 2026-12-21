@@ -145,16 +145,190 @@ CREATE INDEX IF NOT EXISTS idx_exp_eval ON experiments(evaluated, base_ts);
 """
 
 
-def connect():
+def connect(path=None):
     os.makedirs(config.DATA_DIR, exist_ok=True)
-    conn = sqlite3.connect(config.DB_PATH)
+    conn = sqlite3.connect(path or config.DB_PATH, timeout=30.0)
     conn.row_factory = sqlite3.Row
+    conn.isolation_level = None  # autocommit; transakcje jawne (BEGIN IMMEDIATE) w brokerze
     conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=30000")
     return conn
+
+
+# ------------------------------------------------------------ migracje (Etap 1/10 audytu)
+MIGRATIONS = [
+    (1, "orders_fills_valuations", """
+CREATE TABLE IF NOT EXISTS orders (
+    order_id TEXT PRIMARY KEY,
+    idempotency_key TEXT UNIQUE NOT NULL,
+    portfolio_id TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    side TEXT NOT NULL,
+    requested_notional REAL,
+    requested_qty REAL,
+    status TEXT NOT NULL,          -- FILLED | PARTIAL | REJECTED | FAILED
+    decision_id TEXT,
+    reason TEXT,
+    exchange TEXT,
+    execution_model TEXT,          -- 'orderbook' | 'legacy'
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS fills (
+    fill_id TEXT PRIMARY KEY,
+    order_id TEXT NOT NULL,
+    chunk_index INTEGER NOT NULL,
+    portfolio_id TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    side TEXT NOT NULL,
+    qty REAL NOT NULL,
+    price REAL NOT NULL,
+    gross REAL NOT NULL,
+    fee REAL NOT NULL,
+    slippage REAL NOT NULL,
+    ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS valuations (
+    portfolio_id TEXT NOT NULL,
+    ts INTEGER NOT NULL,
+    equity REAL NOT NULL,
+    cash REAL NOT NULL,
+    complete INTEGER NOT NULL,     -- 0 = wycena niekompletna (brak cen)
+    missing TEXT,                  -- JSON listy symboli bez ceny
+    PRIMARY KEY(portfolio_id, ts)
+);
+CREATE TABLE IF NOT EXISTS schema_migrations (
+    version INTEGER PRIMARY KEY,
+    name TEXT,
+    applied_at INTEGER NOT NULL
+);
+"""),
+    (2, "trades_order_fill_cols", None),  # ALTER TABLE — w kodzie (warunkowo)
+    (3, "protection_copy_whale_ml_lessons", """
+CREATE TABLE IF NOT EXISTS protection_state (
+    portfolio_id TEXT NOT NULL,
+    variant TEXT NOT NULL,          -- A..H
+    peak_profit REAL NOT NULL DEFAULT 0,
+    exit_threshold REAL,
+    active INTEGER NOT NULL DEFAULT 0,
+    triggered_count INTEGER NOT NULL DEFAULT 0,
+    last_trigger_ts INTEGER,
+    updated_at INTEGER,
+    PRIMARY KEY(portfolio_id, variant)
+);
+CREATE TABLE IF NOT EXISTS cooldowns (
+    portfolio_id TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    until_ts INTEGER NOT NULL,
+    reason TEXT,
+    PRIMARY KEY(portfolio_id, symbol)
+);
+CREATE TABLE IF NOT EXISTS risk_state (
+    key TEXT PRIMARY KEY,
+    value TEXT,
+    updated_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS investors (
+    investor_id TEXT PRIMARY KEY,   -- adres / CIK / id źródła
+    source TEXT NOT NULL,           -- hyperliquid | edgar13f | edgar_form4 | house_watcher
+    name TEXT,
+    stats TEXT,                     -- JSON rankingu
+    updated_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS investor_trades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    investor_id TEXT NOT NULL,
+    source TEXT NOT NULL,
+    external_id TEXT,               -- tx hash / accession number
+    symbol TEXT,
+    side TEXT,
+    qty REAL,
+    price REAL,
+    ts_event INTEGER,
+    detected_ts INTEGER,
+    UNIQUE(source, external_id, investor_id, symbol, side, ts_event)
+);
+CREATE TABLE IF NOT EXISTS copy_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    investor_id TEXT NOT NULL,
+    investor_trade_id INTEGER,
+    portfolio_id TEXT,
+    order_id TEXT,
+    delay_sec INTEGER,
+    scale REAL,
+    ts INTEGER
+);
+CREATE TABLE IF NOT EXISTS whale_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,           -- mempool.space | eth_rpc | solana_rpc
+    tx_id TEXT,
+    chain TEXT,
+    kind TEXT,                      -- exchange_inflow | exchange_outflow | large_transfer | stablecoin_flow
+    symbol TEXT,
+    amount REAL,
+    amount_usd REAL,
+    from_label TEXT,
+    to_label TEXT,
+    event_ts INTEGER,
+    detected_ts INTEGER,
+    UNIQUE(source, tx_id, kind)
+);
+CREATE TABLE IF NOT EXISTS ml_models (
+    version TEXT PRIMARY KEY,
+    model_type TEXT NOT NULL,
+    status TEXT NOT NULL,           -- champion | challenger | retired
+    metrics TEXT,                   -- JSON: walk-forward, kalibracja, overfit gap, drift
+    params TEXT,
+    trained_at INTEGER,
+    train_rows INTEGER,
+    artifact_path TEXT
+);
+CREATE TABLE IF NOT EXISTS lessons (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL,             -- missed_opportunity | premature_sell | cost | protection | other
+    ref_id TEXT,
+    lesson TEXT NOT NULL,
+    evidence TEXT,                  -- JSON
+    ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS data_quality (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    symbol TEXT NOT NULL,
+    interval TEXT,
+    gaps INTEGER, duplicates INTEGER, spikes INTEGER,
+    last_ts INTEGER,
+    detail TEXT,
+    ts INTEGER NOT NULL
+);
+"""),
+    (4, "agent_votes_decision_link", None),  # ALTER TABLE — w kodzie (warunkowo)
+]
+
+
+def _add_column_if_missing(conn, table, column, decl):
+    cols = [r["name"] for r in conn.execute(f"PRAGMA table_info({table})")]
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {decl}")
 
 
 def init_db(conn):
     conn.executescript(SCHEMA)
+    conn.execute("CREATE TABLE IF NOT EXISTS schema_migrations "
+                 "(version INTEGER PRIMARY KEY, name TEXT, applied_at INTEGER NOT NULL)")
+    applied = {r["version"] for r in conn.execute("SELECT version FROM schema_migrations")}
+    for version, name, sql in MIGRATIONS:
+        if version in applied:
+            continue
+        if sql:
+            conn.executescript(sql)
+        if version == 2:
+            _add_column_if_missing(conn, "trades", "order_id", "TEXT")
+            _add_column_if_missing(conn, "trades", "fill_id", "TEXT")
+        if version == 4:
+            _add_column_if_missing(conn, "agent_votes", "decision_id", "TEXT")
+            _add_column_if_missing(conn, "agent_votes", "justification", "TEXT")
+        conn.execute("INSERT INTO schema_migrations VALUES (?,?,?)",
+                     (version, name, now()))
     conn.commit()
 
 

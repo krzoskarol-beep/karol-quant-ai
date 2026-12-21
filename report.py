@@ -8,17 +8,25 @@ import evolution
 
 
 def _pf_stats(conn, prices):
+    """Statystyki portfeli z wyceną brokera — bez podstawiania avg_price za
+    brakującą cenę (Etap 1.2); niekompletna wycena jest jawnie oznaczona."""
+    from broker import PaperBroker
+    broker = PaperBroker(conn)
     rows = []
     for pf in conn.execute("SELECT * FROM portfolios").fetchall():
+        val = broker.equity(pf["id"], prices)
+        eq = val["equity"]
         pos = conn.execute(
-            "SELECT symbol, qty, avg_price FROM positions WHERE portfolio_id=? AND qty>0",
+            "SELECT symbol, qty FROM positions WHERE portfolio_id=? AND qty>0",
             (pf["id"],)).fetchall()
-        invested = sum(p["qty"] * prices.get(p["symbol"], p["avg_price"]) for p in pos)
-        eq = pf["cash"] + invested
+        invested = sum(p["qty"] * prices[p["symbol"]] for p in pos
+                       if prices.get(p["symbol"]))
         rows.append({"id": pf["id"], "name": pf["name"], "kind": pf["kind"],
                      "equity": eq, "pnl": eq - pf["initial_capital"],
                      "pnl_pct": (eq / pf["initial_capital"] - 1) * 100 if pf["initial_capital"] else 0,
-                     "exposure": invested / eq if eq else 0})
+                     "exposure": invested / eq if eq else 0,
+                     "valuation_complete": val["complete"],
+                     "valuation_missing": val["missing"]})
     return rows
 
 

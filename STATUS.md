@@ -26,4 +26,4 @@ Aktualizacja: BUDOWA ZAKOŃCZONA — test końcowy 26/26. Szczegóły: TEST_RESU
 
 ## W toku (z natury długoterminowe)
 - Forward testing do LEVEL 5 (min. 90 dni), tygodniowe cykle ewolucji, dojrzewanie eksperymentów (do 30 dni).
-- Do ustawienia poza kodem: cron co godzinę run_cycle.py; raport dzienny 19:00 America/Chicago.
+- Harmonogramy aktywne: cykl co godzinę (run_cycle.py), raport dzienny 19:00 America/Chicago, ranking ewolucji w niedzielę ok. 18:00 (run_evolution.py). Kod na GitHubie: prywatne repo krzoskarol-beep/karol-quant-ai (commit d8c21d2); bazy SQLite tylko lokalnie.

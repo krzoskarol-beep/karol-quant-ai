@@ -96,7 +96,7 @@ def main():
     if not args.lab_only:
         for pid, name, *_ in portfolios.MAIN_PORTFOLIOS:
             pf = broker.get_portfolio(pid)
-            eq = broker.equity(pid, prices)
+            eq = broker.equity(pid, prices)["equity"]
             prot = protection.update(
                 conn, pid, eq, pf["initial_capital"], variant="C",
                 ctx={"volatility": float(market["BTCUSDT"]["volatility"].iloc[-1] or 0)

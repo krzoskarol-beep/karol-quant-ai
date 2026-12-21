@@ -12,10 +12,10 @@ python3 tests/run_final_test.py # test końcowy (rozdz. 39) — na czystej bazie
 python3 ws_stream.py            # próba strumienia WebSocket (w tym środowisku proxy blokuje wss)
 ```
 
-## Harmonogram (do ustawienia w cronie, poza kodem)
+## Harmonogram (aktywny, poza kodem)
 - `run_cycle.py` — co godzinę (audytor działa w każdym cyklu).
 - `run_daily_report.py` — codziennie 19:00 America/Chicago.
-- Ranking ewolucji — raz w tygodniu (evolution.rank_strategies).
+- `run_evolution.py` — ranking ewolucji raz w tygodniu, niedziela ok. 18:00 America/Chicago.
 
 ## Moduły
 | Plik | Rola |

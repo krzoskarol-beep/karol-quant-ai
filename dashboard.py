@@ -15,12 +15,12 @@ import market_data
 def generate(conn, path=None):
     path = path or os.path.join(config.BASE_DIR, "dashboard.html")
     prices = market_data.latest_prices(conn)
+    from broker import PaperBroker
+    broker = PaperBroker(conn)
     main, lab = [], []
     for pf in conn.execute("SELECT * FROM portfolios ORDER BY kind, id").fetchall():
-        pos = conn.execute("SELECT qty, avg_price, symbol FROM positions WHERE portfolio_id=? AND qty>0",
-                           (pf["id"],)).fetchall()
-        invested = sum(p["qty"] * prices.get(p["symbol"], p["avg_price"]) for p in pos)
-        eq = pf["cash"] + invested
+        val = broker.equity(pf["id"], prices)  # bez fallbacku do avg_price (Etap 1.2)
+        eq = val["equity"]
         row = (pf, eq, (eq / pf["initial_capital"] - 1) * 100 if pf["initial_capital"] else 0)
         (main if pf["kind"] == "main" else lab).append(row)
     lab.sort(key=lambda x: x[1], reverse=True)
