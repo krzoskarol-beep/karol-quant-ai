@@ -104,6 +104,19 @@ def main():
     for sym in config.CRYPTO_SYMBOLS:
         context[sym]["copy_signal"] = copy_trading.copy_signal_for_symbol(conn, sym)
 
+    # 3c) WHALE TRACKING (Etap 6): odświeżenie źródeł blockchain co >=1h
+    try:
+        import whale
+        last_whale = conn.execute(
+            "SELECT MAX(ts) m FROM audit_log WHERE kind='whale_tracking'").fetchone()["m"]
+        if not last_whale or db.now() - last_whale > 3600:
+            whale_status = whale.refresh_whale_events(conn)
+            print(f"whale tracking refresh: {whale_status}")
+        for sym in config.CRYPTO_SYMBOLS:
+            context[sym]["whale_signal"] = whale.whale_signal_for_symbol(conn, sym)
+    except Exception as e:
+        print(f"whale tracking błąd: {e}")
+
     # 4) KONSENSUS AGENTÓW dla BTC (reprezentatywny) — zapis głosów do bazy
     consensus_action, consensus_conf, _ = agents.consensus(
         conn, "BTCUSDT", market.get("BTCUSDT"), context["BTCUSDT"])

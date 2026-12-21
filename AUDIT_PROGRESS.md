@@ -22,7 +22,7 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [x] Etap 3 — streaming 24/7 (ws_stream.py przebudowa)
 - [x] Etap 4 — ochrona zysków A–H równolegle + nowe mechanizmy + backtest wariantów
 - [x] Etap 5 — copy trading (Hyperliquid, EDGAR 13F/Form 4)
-- [ ] Etap 6 — whale tracking (mempool.space, ETH RPC, stablecoin flows)
+- [x] Etap 6 — whale tracking (mempool.space/blockchain.info, ETH RPC, stablecoin flows)
 - [ ] Etap 7 — ML: sklearn (+xgb/lgbm/catboost jeśli instalowalne), champion/challenger
 - [ ] Etap 8 — agenci zintegrowani z decyzjami, weto w brokerze, agent krytyczny
 - [ ] Etap 9 — universe 100+ krypto, akcje/ETF USA, jakość danych
@@ -33,6 +33,25 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [ ] Weryfikacja końcowa z GitHuba do pustego katalogu
 
 ## Log
+### Etap 6 — WHALE TRACKING PRAWDZIWY (2026-12-21) ✅
+- whale.py: BTC (mempool.space -> fallback blockchain.info; mempool.space
+  z tej VM timeoutuje, blockchain.info odpowiada), ETH przez publiczne RPC
+  (publicnode/cloudflare/drpc — działają), logi Transfer USDT/USDC
+  (stablecoin flows), Solana public RPC (getSlot OK; getBlock okresowo 429 —
+  status raportowany uczciwie), statystyki Blockchair (kontekst sieci BTC).
+- Klasyfikacja: transfer != zakup/sprzedaż; exchange_inflow/outflow tylko
+  przy etykiecie giełdy z publicznych eksploratorów (mapa ETH_EXCHANGE_LABELS),
+  inaczej large_transfer/'unknown'. Każdy sygnał: źródło, tx_id, czas zdarzenia
+  i wykrycia (whale_events, UNIQUE dedup). Koncentracja stablecoinów -> signals.
+- Integracja: run_cycle odświeża co >=1h i wstrzykuje context['whale_signal'];
+  strategie WHL używają najpierw sygnału on-chain (fallback wolumenowy jawnie
+  oznaczony 'volume_heuristic_fallback'). whale_signal_for_symbol: odpływ
+  z giełd = akumulacja (BUY), napływ = presja podażowa (SELL), brak danych = None.
+- Przebieg live 21.12: 50 zdarzeń znalezionych, 46 nowych w bazie (9 BTC
+  z blockchain.info, 41 przepływów stablecoin >=$500k; 0 transferów ETH
+  >=400 ETH w 3 blokach — próbka rzeczywista).
+- TESTY: tests/test_stage6_whale.py — 9/9 (mocki + live smoke).
+
 ### Etap 5 — COPY TRADING PRAWDZIWY (2026-12-20) ✅
 - copy_trading.py: Hyperliquid leaderboard (stats-data, 48 449 kont) z rankingiem
   (kapitał ≥100k, dodatni PnL allTime, score logarytmiczny: ROI+konsystencja

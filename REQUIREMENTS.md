@@ -39,7 +39,8 @@ Dowody: `TEST_RESULTS.md`, `logs/final_test_output.txt`, `logs/cycle_output.json
 | A3 | Streaming 24/7: reconnect/backoff, heartbeat, sync książki z wykrywaniem luk, fallback REST, watchdog, osobne interwały ochrony/analizy | ✅ (tryb REST w tej VM — WS blokuje geo/proxy Binance) | tests/test_stage3_stream.py (8/8) + smoke 25 s na żywo |
 | A4 | Ochrona: warianty A–H równolegle (trackery w DB), trailing pozycji/portfela, stop ATR, break-even z prowizją, partial TP, flash-crash, limity dzienny/tygodniowy, limit korelacji, cooldown re-entry; backtest porównawczy 50–90% na danych niezależnych | ✅ | tests/test_stage4_protection.py (11/11); reports/protection_backtest.md |
 | A5 | Copy trading prawdziwy: Hyperliquid leaderboard+pozycje, EDGAR Form 4/13F, ranking inwestorów, kopiowanie papierowe do main_copy ze źródłem+ID; House Watcher niedostępny = status, nie dane | ✅ | tests/test_stage5_copy.py (7/7, w tym live); przebieg live: HL 100 kont, EDGAR +27 Form 4, +60 holdingów 13F |
-| A6–A13 | kolejne etapy wg AUDIT_PROGRESS.md | 🟡 w toku | AUDIT_PROGRESS.md |
+| A6 | Whale tracking prawdziwy: BTC (mempool.space/blockchain.info), ETH RPC, stablecoin flows USDT/USDC, Solana RPC, Blockchair; transfer != trade; inflow/outflow tylko z etykietami giełd; sygnał on-chain dla strategii WHL | ✅ (Solana: publiczne RPC okresowo 429 — status uczciwy) | tests/test_stage6_whale.py (9/9, w tym live); przebieg live: 46 nowych zdarzeń |
+| A7–A13 | kolejne etapy wg AUDIT_PROGRESS.md | 🟡 w toku | AUDIT_PROGRESS.md |
 
 ## W trakcie weryfikacji długoterminowej
 - Forward testing do LEVEL 5 (min. 90 dni) — wszystkie strategie startują z L0/L1.

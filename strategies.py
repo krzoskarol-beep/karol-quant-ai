@@ -151,6 +151,16 @@ def signal_for(code, params, df, context=None):
         if close < float(df["dc_low"].iloc[-2]):
             return "SELL", 0.65, ev
     elif code == "WHL":
+        # Etap 6 audytu: najpierw RZECZYWY sygnał z danych blockchain
+        # (whale_events: napływ/odpływ giełd); heurystyka wolumenowa tylko
+        # jako fallback, jawnie oznaczona w evidence.
+        ws = context.get("whale_signal")
+        if ws and ws.get("direction") in ("BUY", "SELL") and ws.get("strength", 0) >= 0.3:
+            ev["whale_source"] = ws["source"]
+            ev["whale_strength"] = ws["strength"]
+            ev["whale_observations"] = ws["observations"]
+            return ws["direction"], 0.45 + 0.45 * ws["strength"], ev
+        ev["whale_source"] = "volume_heuristic_fallback"
         vol_ratio = float(r["volume"]) / (float(r["vol_sma"]) + 1e-9)
         body = abs(close - float(r["open"])) / (float(r["open"]) + 1e-9)
         funding = context.get("funding_rate")

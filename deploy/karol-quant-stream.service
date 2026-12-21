@@ -1,0 +1,20 @@
+[Unit]
+Description=Karol Quant AI — usługa strumienia rynku 24/7 (paper trading)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/workspace/karol-quant-ai
+ExecStart=%h/workspace/karol-quant-ai/.venv/bin/python run_stream.py
+Restart=always
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+
+[Install]
+WantedBy=default.target
+
+# UWAGA: w bieżącej VM `systemctl --user` nie ma dostępu do busa (zweryfikowane),
+# więc realnym mechanizmem startu jest stream.sh + cron @reboot:
+#   @reboot cd ~/workspace/karol-quant-ai && ./stream.sh start
+# Ten unit jest gotowy na hosty ze standardowym systemd --user.
