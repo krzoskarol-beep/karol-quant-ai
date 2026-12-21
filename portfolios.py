@@ -8,6 +8,7 @@ import json
 
 import config
 import db
+import protection
 import strategies
 
 MAIN_PORTFOLIOS = [
@@ -69,6 +70,26 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
     stops = broker.update_trailing_stops(pid, prices, risk.get("trail_pct", 0.06))
     ops.extend({"op": "trailing_stop", **s} for s in stops)
 
+    # mechanizmy pozycyjne ochrony (Etap 4): ATR stop, break-even, partial TP,
+    # flash-crash — przed decyzjami sygnałowymi
+    prot_actions = protection.position_protections(conn, broker, pid, market, prices, risk)
+    ops.extend(prot_actions)
+
+    # limity portfela (Etap 4): dzienna/tygodniowa strata, korelacja ekspozycji
+    limits = protection.risk_limits_check(conn, broker, pid, market, prices)
+    if not limits["allow_buys"]:
+        allow_buys = False
+    if limits["close_all"]:
+        for p in broker.positions(pid):
+            if prices.get(p["symbol"]):
+                broker.execute(pid, p["symbol"], "SELL", price=prices[p["symbol"]],
+                               decision_id=db.new_decision_id(),
+                               reason="loss_limit_close_all")
+                ops.append({"op": "loss_limit_close_all", "symbol": p["symbol"]})
+        broker.snapshot_equity(pid, prices)
+        conn.commit()
+        return ops
+
     pool = params.get("symbol_pool", config.CRYPTO_SYMBOLS)
     if pid == "main_core":
         pool = ["BTCUSDT", "ETHUSDT"]
@@ -101,6 +122,8 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
             continue
 
         if action == "BUY" and allow_buys and sym not in held:
+            if protection.in_cooldown(conn, pid, sym):
+                continue  # blokada re-entry po zamknięciu pozycji (Etap 4)
             if len(held) >= risk.get("max_positions", 4):
                 continue
             notional = min(equity * risk.get("max_position_pct", 0.25),
@@ -120,6 +143,10 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
             if fills:
                 ops.append({"op": "SELL", "symbol": sym})
                 held.discard(sym)
+                if not broker.get_position(pid, sym):
+                    protection.set_cooldown(
+                        conn, pid, sym,
+                        protection.POS_DEFAULTS["cooldown_hours"], "position_closed")
     broker.snapshot_equity(pid, prices)
     conn.commit()
     return ops

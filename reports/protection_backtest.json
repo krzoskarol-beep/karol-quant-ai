@@ -1,0 +1,160 @@
+{
+ "generated_at": "2026-12-21T04:45:07.990685+00:00",
+ "data": "Binance daily klines (niezależne od cyklu 1h)",
+ "results": {
+  "BTCUSDT": {
+   "bars": 1095,
+   "rows": [
+    {
+     "variant": "BUY&HOLD",
+     "final_equity": 7893.05,
+     "net_pnl": -2106.95,
+     "return_pct": -21.07,
+     "max_drawdown_pct": 65.44,
+     "protection_exits": 0
+    },
+    {
+     "variant": "A",
+     "final_equity": 9752.19,
+     "net_pnl": -247.81,
+     "return_pct": -2.48,
+     "max_drawdown_pct": 48.96,
+     "protection_exits": 11
+    },
+    {
+     "variant": "B",
+     "final_equity": 19541.29,
+     "net_pnl": 9541.29,
+     "return_pct": 95.41,
+     "max_drawdown_pct": 27.88,
+     "protection_exits": 17
+    },
+    {
+     "variant": "C",
+     "final_equity": 11998.04,
+     "net_pnl": 1998.04,
+     "return_pct": 19.98,
+     "max_drawdown_pct": 50.65,
+     "protection_exits": 15
+    },
+    {
+     "variant": "D",
+     "final_equity": 12139.15,
+     "net_pnl": 2139.15,
+     "return_pct": 21.39,
+     "max_drawdown_pct": 50.65,
+     "protection_exits": 18
+    },
+    {
+     "variant": "E",
+     "final_equity": 10948.93,
+     "net_pnl": 948.93,
+     "return_pct": 9.49,
+     "max_drawdown_pct": 50.65,
+     "protection_exits": 17
+    },
+    {
+     "variant": "F",
+     "final_equity": 9804.9,
+     "net_pnl": -195.1,
+     "return_pct": -1.95,
+     "max_drawdown_pct": 50.65,
+     "protection_exits": 11
+    },
+    {
+     "variant": "G",
+     "final_equity": 11024.28,
+     "net_pnl": 1024.28,
+     "return_pct": 10.24,
+     "max_drawdown_pct": 50.65,
+     "protection_exits": 13
+    },
+    {
+     "variant": "H",
+     "final_equity": 10823.34,
+     "net_pnl": 823.34,
+     "return_pct": 8.23,
+     "max_drawdown_pct": 50.65,
+     "protection_exits": 16
+    }
+   ]
+  },
+  "ETHUSDT": {
+   "bars": 1095,
+   "rows": [
+    {
+     "variant": "BUY&HOLD",
+     "final_equity": 4853.73,
+     "net_pnl": -5146.27,
+     "return_pct": -51.46,
+     "max_drawdown_pct": 72.48,
+     "protection_exits": 0
+    },
+    {
+     "variant": "A",
+     "final_equity": 4705.35,
+     "net_pnl": -5294.65,
+     "return_pct": -52.95,
+     "max_drawdown_pct": 68.01,
+     "protection_exits": 8
+    },
+    {
+     "variant": "B",
+     "final_equity": 8146.26,
+     "net_pnl": -1853.74,
+     "return_pct": -18.54,
+     "max_drawdown_pct": 64.98,
+     "protection_exits": 10
+    },
+    {
+     "variant": "C",
+     "final_equity": 5028.1,
+     "net_pnl": -4971.9,
+     "return_pct": -49.72,
+     "max_drawdown_pct": 74.04,
+     "protection_exits": 4
+    },
+    {
+     "variant": "D",
+     "final_equity": 4043.39,
+     "net_pnl": -5956.61,
+     "return_pct": -59.57,
+     "max_drawdown_pct": 73.71,
+     "protection_exits": 5
+    },
+    {
+     "variant": "E",
+     "final_equity": 8675.43,
+     "net_pnl": -1324.57,
+     "return_pct": -13.25,
+     "max_drawdown_pct": 64.98,
+     "protection_exits": 12
+    },
+    {
+     "variant": "F",
+     "final_equity": 8047.03,
+     "net_pnl": -1952.97,
+     "return_pct": -19.53,
+     "max_drawdown_pct": 67.02,
+     "protection_exits": 11
+    },
+    {
+     "variant": "G",
+     "final_equity": 4617.57,
+     "net_pnl": -5382.43,
+     "return_pct": -53.82,
+     "max_drawdown_pct": 74.04,
+     "protection_exits": 4
+    },
+    {
+     "variant": "H",
+     "final_equity": 4519.5,
+     "net_pnl": -5480.5,
+     "return_pct": -54.8,
+     "max_drawdown_pct": 74.04,
+     "protection_exits": 4
+    }
+   ]
+  }
+ }
+}

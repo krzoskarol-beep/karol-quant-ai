@@ -302,6 +302,18 @@ CREATE TABLE IF NOT EXISTS data_quality (
 );
 """),
     (4, "agent_votes_decision_link", None),  # ALTER TABLE — w kodzie (warunkowo)
+    (5, "position_protection", """
+CREATE TABLE IF NOT EXISTS position_protection (
+    portfolio_id TEXT NOT NULL,
+    symbol TEXT NOT NULL,
+    peak_price REAL NOT NULL DEFAULT 0,
+    atr_stop REAL,
+    breakeven_armed INTEGER NOT NULL DEFAULT 0,
+    tp_done INTEGER NOT NULL DEFAULT 0,
+    updated_at INTEGER,
+    PRIMARY KEY(portfolio_id, symbol)
+);
+"""),
 ]
 
 

@@ -20,7 +20,7 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [x] Etap 1 — księgowość: idempotencja, Decimal, equity bez fallbacku, reconcile, budżet+prowizja
 - [x] Etap 2 — silnik order book (execution_engine.py)
 - [x] Etap 3 — streaming 24/7 (ws_stream.py przebudowa)
-- [ ] Etap 4 — ochrona zysków A–H równolegle + nowe mechanizmy + backtest wariantów
+- [x] Etap 4 — ochrona zysków A–H równolegle + nowe mechanizmy + backtest wariantów
 - [ ] Etap 5 — copy trading (Hyperliquid, EDGAR 13F/Form 4)
 - [ ] Etap 6 — whale tracking (mempool.space, ETH RPC, stablecoin flows)
 - [ ] Etap 7 — ML: sklearn (+xgb/lgbm/catboost jeśli instalowalne), champion/challenger
@@ -33,6 +33,26 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [ ] Weryfikacja końcowa z GitHuba do pustego katalogu
 
 ## Log
+### Etap 4 — OCHRONA ZYSKÓW (2026-12-20) ✅
+- protection.py przebudowany: wszystkie warianty A–H jako równoległe trackery
+  utrwalone w protection_state (tylko aktywny C wykonuje wyjścia; reszta to
+  shadow-triggery do porównania). Stan nie jest już tylko w pamięci procesu.
+- Mechanizmy pozycyjne (position_protections, wołane w cyklu portfeli):
+  dynamiczny stop ATR (floor trailing stopu), break-even z prowizjami,
+  częściowa realizacja zysku (50% po +15%, jednorazowo), flash-crash
+  (spadek ≥7% -> wyjście + cooldown). Tabela position_protection (migracja 5).
+- Limity portfela (risk_limits_check): dzienna strata 5% / tygodniowa 10%
+  blokują zakupy, 2x limit = close_all; korelacja ekspozycji > 0,90 blokuje
+  zakupy. Cooldown re-entry (tabela cooldowns) egzekwowany w portfolios.py
+  po zamknięciu pozycji i po flash-crash.
+- Backtest porównawczy na NIEZALEŻNYCH danych (dzienne Binance, 1095 świec,
+  BTC+ETH): BTC — najlepszy B (60%): +95,4% przy DD 27,9% (buy&hold -21,1%);
+  ETH — wszystkie ujemne, najmniej E (90%): -13,3% (buy&hold -51,5%).
+  Brak z góry zakładanego zwycięzcy; pełne wyniki: reports/protection_backtest.md.
+- TESTY: tests/test_stage4_protection.py — 11/11. Cykl na kopii produkcji:
+  audit OK, 96 wierszy protection_state (12 portfeli x 8 wariantów),
+  90 wierszy position_protection.
+
 ### Etap 3 — STREAMING 24/7 (2026-12-20) ✅
 - ws_stream.py przebudowany na usługę ciągłą: reconnect z backoffem, heartbeat
   (ping + znacznik ostatniej wiadomości), BookSync (snapshot+delty, wykrywanie
