@@ -149,6 +149,16 @@ def diagnostics(conn):
         checks["ram_used_mb"] = round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, 1)
     except Exception:
         checks["ram_used_mb"] = None
+    try:  # Etap 10 audytu: monitoring CPU/RAM całego systemu (psutil)
+        import psutil
+        checks["cpu_percent"] = psutil.cpu_percent(interval=0.1)
+        vm = psutil.virtual_memory()
+        checks["ram_total_gb"] = round(vm.total / 1e9, 2)
+        checks["ram_available_gb"] = round(vm.available / 1e9, 2)
+        checks["ram_percent"] = vm.percent
+    except Exception as e:
+        checks["cpu_percent"] = None
+        checks["ram_error"] = str(e)[:100]
     fresh = {}
     for sym in config.CRYPTO_SYMBOLS:
         row = conn.execute("SELECT MAX(open_time) m, COUNT(*) c FROM candles WHERE symbol=?",
@@ -172,3 +182,54 @@ def diagnostics(conn):
     db.log_audit(conn, "diagnostic", ok, checks)
     conn.commit()
     return {"ok": ok, **checks}
+
+
+# ------------------------------------------------------------------ backup/restore (Etap 10)
+def make_backup(conn, backup_path=None):
+    """Kopia bazy przez SQLite backup API (bezpieczna przy WAL)."""
+    import sqlite3
+    backup_path = backup_path or os.path.join(config.DATA_DIR, "quant_backup.db")
+    dst = sqlite3.connect(backup_path)
+    try:
+        conn.backup(dst)
+    finally:
+        dst.close()
+    return backup_path
+
+
+def restore_backup(backup_path, target_path):
+    """Odtwarza bazę z backupu do target_path (NIE nadpisuje źródła backupu).
+    Zwraca ścieżkę docelową. Weryfikacja: verify_restore()."""
+    import sqlite3
+    if not os.path.exists(backup_path):
+        raise FileNotFoundError(f"brak backupu: {backup_path}")
+    src = sqlite3.connect(backup_path)
+    dst = sqlite3.connect(target_path)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    return target_path
+
+
+def verify_restore(restored_path, reference_counts=None):
+    """Weryfikuje odtworzoną bazę: integralność SQLite + liczby rekordów
+    w kluczowych tabelach (vs counts referencyjne, jeśli podane)."""
+    import sqlite3
+    conn = sqlite3.connect(restored_path)
+    try:
+        integrity = conn.execute("PRAGMA integrity_check").fetchone()[0]
+        counts = {}
+        for table in ("portfolios", "trades", "decisions", "candles", "orders"):
+            try:
+                counts[table] = conn.execute(
+                    f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            except Exception:
+                counts[table] = None
+    finally:
+        conn.close()
+    ok = integrity == "ok"
+    if reference_counts:
+        ok = ok and all(counts.get(k) == v for k, v in reference_counts.items())
+    return {"ok": ok, "integrity": integrity, "counts": counts}

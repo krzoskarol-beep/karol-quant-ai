@@ -1,6 +1,7 @@
 # KAROL QUANT AI — STATUS
 
 Aktualizacja: BUDOWA ZAKOŃCZONA — test końcowy 26/26. Szczegóły: TEST_RESULTS.md, macierz: REQUIREMENTS.md.
+PROGRAM NAPRAWCZY PO AUDYCIE (etapy 1–13): patrz AUDIT_PROGRESS.md — etapy 1–12 ukończone (240 testów, coverage krytycznych 93%), etap 13 w toku. SOAK TEST 72 h: W TRAKCIE od 2026-12-21T07:44:11Z (PID 18613, baza odizolowana data/soak_test.db, status w data/soak_status.json). UWAGA: pushe etapów 10–13 na GitHub czekają (API 403 dla aplikacji GitHub; HEAD zdalny f1cfcea2 = Etap 9) — szczegóły w AUDIT_PROGRESS.md i FINAL_VERIFICATION.md. Weryfikacja końcowa: czysta kopia + świeży venv + testy zielone; cykl na zimnej bazie >900 s (zastrzeżenie w FINAL_VERIFICATION.md).
 
 ## Etapy
 - [x] Etap 0: środowisko (Python 3.12, requests/pandas/numpy/scipy OK; Binance/Yahoo/CoinGecko osiągalne)

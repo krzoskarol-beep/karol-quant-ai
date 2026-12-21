@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "karol-quant-ai"
+version = "1.1.0"
+description = "Karol Quant AI — autonomiczny system PAPER TRADING (symulacja, zero prawdziwych zlecen)"
+requires-python = ">=3.12"
+dependencies = [
+    "requests==2.34.2",
+    "pandas==3.1.2",
+    "numpy==2.5.5",
+    "scipy==1.18.1",
+    "scikit-learn==1.10.0",
+    "fastapi==0.168.3",
+    "uvicorn==0.58.0",
+    "psutil==7.2.2",
+    "websocket-client==1.9.2",
+    "PyYAML==6.0.5",
+]
+
+[project.optional-dependencies]
+ml-boosters = [
+    # opcjonalne: instalacja zalezy od dostepnosci PyPI w srodowisku
+    "xgboost",
+    "lightgbm",
+    "catboost",
+]
+dev = [
+    "pytest==9.2.0",
+    "coverage==7.18.0",
+    "hypothesis==6.177.1",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.coverage.run]
+source = ["."]
+omit = [".venv/*", "tests/*", "frontend/*"]
+
+[tool.coverage.report]
+show_missing = true

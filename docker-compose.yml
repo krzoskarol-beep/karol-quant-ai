@@ -1,0 +1,47 @@
+# Karol Quant AI — uruchomienie jednym poleceniem: docker compose up -d --build
+# UWAGA: Docker niedostepny w VM budowania — plik zweryfikowany statycznie (YAML).
+services:
+  cycle:
+    build: .
+    container_name: karol-quant-cycle
+    command: ["sh", "-c", "while true; do python run_cycle.py; sleep 3600; done"]
+    environment:
+      QUANT_DB_PATH: /app/data/quant.db
+    volumes:
+      - quant-data:/app/data
+      - ./reports:/app/reports
+      - ./logs:/app/logs
+    restart: unless-stopped
+
+  api:
+    build: .
+    container_name: karol-quant-api
+    command: ["python", "api.py"]
+    environment:
+      QUANT_DB_PATH: /app/data/quant.db
+      QUANT_API_TOKEN: "${QUANT_API_TOKEN:-}"
+      QUANT_API_HOST: "0.0.0.0"
+      QUANT_API_PORT: "8787"
+    ports:
+      - "8787:8787"
+    volumes:
+      - quant-data:/app/data
+    restart: unless-stopped
+    depends_on:
+      - cycle
+
+  stream:
+    build: .
+    container_name: karol-quant-stream
+    command: ["python", "run_stream.py"]
+    environment:
+      QUANT_DB_PATH: /app/data/quant.db
+    volumes:
+      - quant-data:/app/data
+      - ./logs:/app/logs
+    restart: unless-stopped
+    depends_on:
+      - cycle
+
+volumes:
+  quant-data:

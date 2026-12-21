@@ -35,6 +35,11 @@ def main():
     args = ap.parse_args()
 
     t0 = time.time()
+    try:
+        import logconfig
+        logconfig.setup()
+    except Exception:
+        pass
     conn = db.connect()
     db.init_db(conn)
     n_main = portfolios.ensure_main_portfolios(conn)

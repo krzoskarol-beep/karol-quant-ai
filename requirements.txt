@@ -1,0 +1,22 @@
+# Karol Quant AI — zaleznosci zablokowane do wersji zweryfikowanych w .venv
+# (pip freeze srodowiska budowania, 2026-12-21). Tylko PAPER TRADING.
+requests==2.34.2
+pandas==3.1.2
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.10.0
+fastapi==0.168.3
+uvicorn==0.58.0
+psutil==7.2.2
+websocket-client==1.9.2
+websockets==17.4
+PyYAML==6.0.5
+# dev / testy
+pytest==9.2.0
+httpx2==2.18.1
+coverage==7.18.0
+hypothesis==6.177.1
+# opcjonalne boostery ML (instalacja zalezy od dostepnosci PyPI):
+# xgboost
+# lightgbm
+# catboost

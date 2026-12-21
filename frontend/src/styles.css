@@ -1,0 +1,42 @@
+:root {
+  --bg: #0b0e14; --panel: #131722; --panel2: #1a1f2e; --text: #e6e9f0;
+  --muted: #8a93a6; --green: #2ebd85; --red: #f6465d; --accent: #f0b90b;
+  --border: #262c3d;
+}
+:root[data-theme="light"] {
+  --bg: #f4f6fa; --panel: #ffffff; --panel2: #eef1f6; --text: #131722;
+  --muted: #5b6474; --border: #d8dde8;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+  padding: 12px 16px; background: var(--panel); border-bottom: 1px solid var(--border);
+  position: sticky; top: 0; z-index: 5; }
+header h1 { font-size: 18px; margin: 0 12px 0 0; }
+button { background: var(--panel2); color: var(--text); border: 1px solid var(--border);
+  border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+button.active { border-color: var(--accent); color: var(--accent); }
+button.danger { background: var(--red); color: #fff; border-color: var(--red); }
+main { padding: 16px; max-width: 1400px; margin: 0 auto; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 12px; margin-bottom: 16px; }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  padding: 14px; }
+.card .v { font-size: 22px; font-weight: 700; }
+.card .k { color: var(--muted); font-size: 12px; text-transform: uppercase; }
+table { width: 100%; border-collapse: collapse; background: var(--panel);
+  border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+th, td { padding: 8px 10px; text-align: left; font-size: 13px;
+  border-bottom: 1px solid var(--border); }
+th { color: var(--muted); font-weight: 600; }
+.pos { color: var(--green); } .neg { color: var(--red); }
+input, select { background: var(--panel2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+.panel { background: var(--panel); border: 1px solid var(--border);
+  border-radius: 12px; padding: 14px; margin-bottom: 16px; overflow-x: auto; }
+h2 { font-size: 16px; margin: 0 0 10px; }
+.stop-banner { background: var(--red); color: #fff; padding: 10px 14px;
+  border-radius: 8px; margin-bottom: 12px; font-weight: 700; }
+@media (max-width: 640px) { th, td { font-size: 12px; padding: 6px; } }
