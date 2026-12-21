@@ -195,6 +195,9 @@ class PaperBroker:
                     return reject(f"weto Risk Managera: {vreason}")
 
             # --- plan filli: silnik order book albo model legacy
+            if side == "SELL" and qty is None:
+                pos0 = self.get_position(pid, symbol)
+                qty = pos0["qty"] if pos0 else None
             plan = None
             model = "legacy"
             if book:
@@ -203,6 +206,18 @@ class PaperBroker:
                     plan = execution_engine.plan_fills(
                         book, side, notional=notional, qty=qty, exchange=exchange)
                     model = "orderbook"
+                    if side == "BUY" and plan and plan["fills"]:
+                        # książka nie zna naszej gotówki — przytnij fille do środków
+                        cash_avail = D(pf["cash"])
+                        kept, acc = [], D(0)
+                        for fl in plan["fills"]:
+                            cost = D(fl["gross"]) + D(fl["fee"])
+                            if acc + cost > cash_avail:
+                                break
+                            kept.append(fl)
+                            acc += cost
+                        if len(kept) < len(plan["fills"]):
+                            plan = {**plan, "fills": kept, "status": "PARTIAL"}
                 except Exception as e:
                     log.warning("execution_engine niedostępny (%s) — fallback legacy", e)
                     plan = None
@@ -238,6 +253,12 @@ class PaperBroker:
                             "order_id": order_id})
             conn.execute("UPDATE portfolios SET cash=? WHERE id=?",
                          (f(q_money(cash)), pid))
+            if model == "orderbook":
+                db.log_audit(conn, "execution", True,
+                             {"order_id": order_id, "exchange": exchange,
+                              "vwap": plan.get("vwap"), "spread_pct": plan.get("spread_pct"),
+                              "latency_ms": plan.get("latency_ms"),
+                              "unfilled_qty": plan.get("unfilled_qty")})
             conn.execute("COMMIT")
             return out or None
         except Exception:

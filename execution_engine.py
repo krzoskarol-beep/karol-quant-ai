@@ -1,0 +1,190 @@
+"""Silnik wykonania po RZECZYWISTYM order booku (Etap 2 audytu).
+
+Zastępuje formułowy model poślizgu i równe chunki partial fills:
+- pobiera prawdziwą książkę zleceń (Binance / Kraken / Coinbase — publiczne
+  endpointy bez klucza),
+- kupuje po asks, sprzedaje po bids, CHODZI po poziomach głębokości,
+- częściowe realizacje wynikają z głębokości poziomów (nie z równego podziału),
+- liczy VWAP wykonania, rzeczywisty spread i koszt poślizgu względem best bid/ask,
+- modeluje opóźnienie wykonania per giełda (wartość zapisywana w metadanych),
+- prowizje konfigurowalne per giełda (config.EXCHANGE_FEES; referencyjnie
+  Kraken 0,4%, Binance 0,1%, Coinbase 0,6%),
+- minimalne wielkości zleceń per giełda,
+- brak płynności => status PARTIAL/REJECTED z jawna kwotą niewykonaną.
+
+Paper trading: silnik wyłącznie planuje realizacje; księgowanie robi broker.
+"""
+import logging
+import time
+from decimal import Decimal
+
+import requests
+
+import config
+from money import D, q_money, q_price, q_qty
+
+log = logging.getLogger("quant.execution")
+
+_session = requests.Session()
+_session.headers.update(config.HTTP_HEADERS)
+
+KRAKEN_PAIRS = {"BTCUSDT": "XBTUSD", "ETHUSDT": "ETHUSD", "SOLUSDT": "SOLUSD",
+                "XRPUSDT": "XRPUSD", "DOGEUSDT": "DOGEUSD", "ADAUSDT": "ADAUSD",
+                "LINKUSDT": "LINKUSD", "AVAXUSDT": "AVAXUSD"}
+
+
+def _get(url, params=None, timeout=config.REQUEST_TIMEOUT):
+    r = _session.get(url, params=params, timeout=timeout)
+    r.raise_for_status()
+    return r.json()
+
+
+def _norm(levels):
+    return [(float(p), float(q)) for p, q in levels if float(q) > 0]
+
+
+def fetch_book(exchange, symbol, limit=100):
+    """Pobiera znormalizowaną książkę: {bids: [(price, qty)], asks: [...], ts, exchange}.
+    Rzuca wyjątek, gdy źródło niedostępne (broker przechodzi wtedy na fallback)."""
+    if exchange == "binance":
+        d = _get(f"{config.BINANCE_BASE}/api/v3/depth",
+                 {"symbol": symbol, "limit": limit})
+        bids, asks = _norm(d["bids"]), _norm(d["asks"])
+    elif exchange == "kraken":
+        pair = KRAKEN_PAIRS.get(symbol)
+        if not pair:
+            raise ValueError(f"kraken: brak mapowania dla {symbol}")
+        d = _get("https://api.kraken.com/0/public/Depth",
+                 {"pair": pair, "count": limit})
+        if d.get("error"):
+            raise RuntimeError(f"kraken: {d['error']}")
+        book = next(iter(d["result"].values()))
+        bids = _norm([(p, q) for p, q, *_ in book["bids"]])
+        asks = _norm([(p, q) for p, q, *_ in book["asks"]])
+    elif exchange == "coinbase":
+        product = symbol.replace("USDT", "-USD")
+        d = _get(f"https://api.exchange.coinbase.com/products/{product}/book",
+                 {"level": 2})
+        bids = _norm([(p, q) for p, q, *_ in d["bids"]])
+        asks = _norm([(p, q) for p, q, *_ in d["asks"]])
+    else:
+        raise ValueError(f"nieznana giełda: {exchange}")
+    return {"bids": bids, "asks": asks, "ts": int(time.time()), "exchange": exchange,
+            "symbol": symbol}
+
+
+def book_stats(book):
+    bids, asks = book["bids"], book["asks"]
+    best_bid = bids[0][0] if bids else 0.0
+    best_ask = asks[0][0] if asks else 0.0
+    mid = (best_bid + best_ask) / 2 if best_bid and best_ask else 0.0
+    spread_pct = ((best_ask - best_bid) / mid * 100) if mid else 0.0
+    return {"best_bid": best_bid, "best_ask": best_ask, "mid": mid,
+            "spread_pct": spread_pct,
+            "bid_depth_usd": sum(p * q for p, q in bids),
+            "ask_depth_usd": sum(p * q for p, q in asks)}
+
+
+def plan_fills(book, side, notional=None, qty=None, exchange="binance"):
+    """Planuje realizacje zlecenia po poziomach książki.
+
+    Zwraca {fills: [{qty, price, gross, fee, slippage}], status, vwap,
+    spread_pct, latency_ms, filled_qty, unfilled_qty, unfilled_usd}.
+    Każdy poziom książki = osobny fill (częściowe realizacje z głębokości).
+    """
+    fee_rate = D(str(config.EXCHANGE_FEES.get(exchange, config.FEE_RATE)))
+    min_order = D(str(config.EXCHANGE_MIN_ORDER_USD.get(exchange, config.MIN_ORDER_USD)))
+    latency_ms = config.EXECUTION_LATENCY_MS.get(exchange, 100)
+    stats = book_stats(book)
+    levels = book["asks"] if side == "BUY" else book["bids"]
+    best = stats["best_ask"] if side == "BUY" else stats["best_bid"]
+    fills = []
+    filled_qty = D(0)
+    spent = D(0)  # gross+fee dla BUY / gross dla SELL
+
+    if side == "BUY":
+        budget = None
+        if notional is not None:
+            budget = D(notional)
+        target_qty = D(qty) if qty is not None else None
+        for price_s, avail in levels:
+            price, avail = D(str(price_s)), D(str(avail))
+            if target_qty is not None:
+                take = min(avail, target_qty - filled_qty)
+                if take <= 0:
+                    break
+                gross = q_money(take * price)
+                fee = q_money(gross * fee_rate)
+            else:
+                # ile możemy kupić na tym poziomie w ramach budżetu (z prowizją)
+                room = budget - spent
+                if room <= 0:
+                    break
+                max_qty_by_budget = room / (price * (Decimal(1) + fee_rate)) \
+                    if config.INCLUDE_FEE_IN_BUDGET else room / price
+                take = min(avail, max_qty_by_budget)
+                if take <= 0:
+                    break
+                gross = q_money(take * price)
+                fee = q_money(gross * fee_rate)
+                if config.INCLUDE_FEE_IN_BUDGET and gross + fee > room:
+                    take = q_qty(room / (price * (Decimal(1) + fee_rate)))
+                    gross = q_money(take * price)
+                    fee = q_money(gross * fee_rate)
+            if take <= 0:
+                continue
+            slip = q_money(abs(price - D(str(best))) * take) if best else D(0)
+            fills.append({"qty": q_qty(take), "price": q_price(price),
+                          "gross": gross, "fee": fee, "slippage": slip})
+            filled_qty += take
+            spent += gross + fee
+            if target_qty is not None and filled_qty >= target_qty:
+                break
+            if budget is not None and spent >= budget:
+                break
+    else:  # SELL
+        target_qty = D(qty) if qty is not None else None
+        if target_qty is None and notional is not None and best:
+            target_qty = D(notional) / D(str(best))
+        if target_qty is None:
+            return {"fills": [], "status": "REJECTED", "reason": "brak qty/notional"}
+        for price_s, avail in levels:
+            price, avail = D(str(price_s)), D(str(avail))
+            take = min(avail, target_qty - filled_qty)
+            if take <= 0:
+                break
+            gross = q_money(take * price)
+            fee = q_money(gross * fee_rate)
+            slip = q_money(abs(D(str(best)) - price) * take) if best else D(0)
+            fills.append({"qty": q_qty(take), "price": q_price(price),
+                          "gross": gross, "fee": fee, "slippage": slip})
+            filled_qty += take
+            if filled_qty >= target_qty:
+                break
+
+    total_gross = sum((fl["gross"] for fl in fills), D(0))
+    total_qty = sum((fl["qty"] for fl in fills), D(0))
+    vwap = q_price(total_gross / total_qty) if total_qty > 0 else D(0)
+    if not fills or total_gross < min_order:
+        status = "REJECTED" if not fills else "PARTIAL"
+        if total_gross < min_order and fills:
+            fills = []  # poniżej minimum giełdy — zlecenie niewykonane
+        return {"fills": fills, "status": status, "vwap": 0.0,
+                "spread_pct": stats["spread_pct"], "latency_ms": latency_ms,
+                "filled_qty": 0.0, "reason": "poniżej min. zlecenia lub brak płynności"}
+    unfilled_qty = None
+    if side == "SELL" or qty is not None:
+        want = D(qty) if qty is not None else (D(notional) / D(str(best)) if best else D(0))
+        unfilled_qty = max(D(0), want - total_qty)
+    status = "FILLED"
+    if unfilled_qty is not None and unfilled_qty > D("0.00000001"):
+        status = "PARTIAL"
+    if side == "BUY" and notional is not None and qty is None:
+        # budżet niewykorzystany w całości przy wyczerpanej książce = partial
+        if spent < D(notional) * D("0.999") and len(fills) == len(levels):
+            status = "PARTIAL"
+    return {"fills": fills, "status": status, "vwap": float(vwap),
+            "spread_pct": stats["spread_pct"], "latency_ms": latency_ms,
+            "filled_qty": float(total_qty),
+            "unfilled_qty": float(unfilled_qty) if unfilled_qty is not None else None,
+            "total_gross": float(total_gross)}

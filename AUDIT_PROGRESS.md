@@ -18,7 +18,7 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 
 ## Etapy
 - [x] Etap 1 — księgowość: idempotencja, Decimal, equity bez fallbacku, reconcile, budżet+prowizja
-- [ ] Etap 2 — silnik order book (execution_engine.py)
+- [x] Etap 2 — silnik order book (execution_engine.py)
 - [ ] Etap 3 — streaming 24/7 (ws_stream.py przebudowa)
 - [ ] Etap 4 — ochrona zysków A–H równolegle + nowe mechanizmy + backtest wariantów
 - [ ] Etap 5 — copy trading (Hyperliquid, EDGAR 13F/Form 4)
@@ -33,6 +33,24 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [ ] Weryfikacja końcowa z GitHuba do pustego katalogu
 
 ## Log
+### Etap 2 — SILNIK ORDER BOOK (2026-12-20) ✅
+- execution_engine.py: fetch_book dla Binance/Kraken/Coinbase (publiczne API,
+  zweryfikowane na żywo dla 3 giełd), plan_fills chodzi po poziomach książki
+  (kupno po asks, sprzedaż po bids), VWAP, realny spread, poślizg względem
+  best bid/ask, partiale z głębokości (nie równe chunki), status
+  FILLED/PARTIAL/REJECTED + unfilled_qty, min. zlecenia per giełda, prowizje
+  per giełda (Kraken 0,4%, Binance 0,1%, Coinbase 0,6%), model opóźnień.
+- broker.py: execute(..., book=...) używa silnika (execution_model='orderbook'
+  w orders + wpis 'execution' w audit_log z VWAP/spread/latency); przy braku
+  książki fallback legacy jawnie oznaczony 'legacy'. SELL bez qty rozwiązuje
+  ilość z pozycji przed planowaniem; BUY przycinany do dostępnej gotówki.
+- run_cycle.py pobiera książkę Binance (limit 50) per symbol do kontekstu;
+  portfolios.py przekazuje book do wykonań.
+- TESTY: tests/test_stage2_execution.py — 12/12 (w tym live book z 3 giełd).
+  Cykl na kopii produkcji: audit OK. (W tym przebiegu cyklu brak sygnałów
+  handlowych, więc brak nowych zleceń — ścieżka orderbook dowiedziona testami
+  integracyjnymi brokera.)
+
 ### Etap 1 — KSIĘGOWOŚĆ (2026-12-20) ✅
 - money.py: Decimal, kwantyzacja 1e-8, polityka precyzji udokumentowana.
 - db.py: migracje addytywne (tabele orders, fills, valuations, protection_state,

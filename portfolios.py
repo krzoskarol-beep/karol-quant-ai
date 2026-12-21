@@ -94,7 +94,8 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
         # stop-loss twardy
         if pos and price < pos["avg_price"] * (1 - risk.get("stop_loss_pct", 0.10)):
             fills = broker.execute(pid, sym, "SELL", price=price, decision_id=did,
-                                   reason="stop_loss", market_move_pct=move, volatility=vol)
+                                   reason="stop_loss", market_move_pct=move, volatility=vol,
+                                   book=ctx.get("book"))
             if fills:
                 ops.append({"op": "stop_loss", "symbol": sym})
             continue
@@ -106,14 +107,16 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
                            broker.get_portfolio(pid)["cash"])
             fills = broker.execute(pid, sym, "BUY", notional=notional, price=price,
                                    decision_id=did, reason=f"signal:{code}",
-                                   market_move_pct=move, volatility=vol)
+                                   market_move_pct=move, volatility=vol,
+                                   book=ctx.get("book"))
             if fills:
                 ops.append({"op": "BUY", "symbol": sym, "notional": notional})
                 held.add(sym)
         elif action == "SELL" and pos:
             fills = broker.execute(pid, sym, "SELL", price=price, decision_id=did,
                                    reason=f"signal:{code}",
-                                   market_move_pct=move, volatility=vol)
+                                   market_move_pct=move, volatility=vol,
+                                   book=ctx.get("book"))
             if fills:
                 ops.append({"op": "SELL", "symbol": sym})
                 held.discard(sym)

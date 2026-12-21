@@ -49,7 +49,8 @@ def main():
     prices = market_data.latest_prices(conn)
     stable = market_data.fetch_stablecoin_share()
 
-    # 2) KONTEKST per symbol: depth, funding, sentyment, model ML
+    # 2) KONTEKST per symbol: depth, funding, sentyment, model ML, książka zleceń
+    import execution_engine
     context = {}
     depths = {}
     for sym in config.CRYPTO_SYMBOLS:
@@ -58,7 +59,13 @@ def main():
         except Exception:
             depths[sym] = {}
         foi = market_data.fetch_funding_oi(sym)
-        context[sym] = {"depth": depths[sym],
+        book = None
+        try:
+            book = execution_engine.fetch_book(
+                config.DEFAULT_EXECUTION_EXCHANGE, sym, limit=50)
+        except Exception as e:
+            print(f"order book {sym} niedostępny: {e} (fallback legacy)")
+        context[sym] = {"depth": depths[sym], "book": book,
                         "funding_rate": foi["funding_rate"], "funding": foi}
     news_stats = {"count": 0, "mean_sentiment": 0.0}
     if not args.skip_news:
