@@ -1,0 +1,21 @@
+{
+ "started_at": 1797839051,
+ "iterations": 11,
+ "failures": 0,
+ "last": {
+  "iteration": 11,
+  "ts": 1797842459,
+  "ok": true,
+  "ops": 103,
+  "crash_injected": false,
+  "invariants": {
+   "audit_ok": true,
+   "audit_failed": [],
+   "audit_incidents": 0,
+   "negative_cash": 0,
+   "orphan_fills": 0,
+   "integrity": "ok"
+  }
+ },
+ "db": "/home/hatch/workspace/karol-quant-ai/data/soak_test.db"
+}
