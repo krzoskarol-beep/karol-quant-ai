@@ -5,8 +5,14 @@ Zastępuje pojedynczą regresję logistyczną systemem porównawczym:
   oraz XGBoost / LightGBM / CatBoost, gdy biblioteki są zainstalowane
   (rejestr uczciwie pokazuje, które modele realnie wzięły udział).
 - Cel: zwrot NETTO po kosztach (prowizja+poślizg w obie strony) na horyzoncie H.
-- Kontrola leakage: cechy wyłącznie z danych <= t (wskaźniki przyczynowe),
-  embargo = H świec między końcem treningu a początkiem testu.
+- Kontrola leakage (audyt v2, P0-8): cechy wyłącznie z danych <= t
+  (wskaźniki przyczynowe); podział walk-forward na UNIKALNYCH timestampach
+  (próbki z tego samego momentu nigdy nie trafiają jednocześnie do train
+  i test), PURGE próbek treningowych, których okno etykiety [ts, ts+H świec]
+  nachodzi na okres testowy, oraz embargo >= H świec po purge; kalibracja
+  chronologiczna (fit na pierwszych 80% czasu, kalibracja na ostatnich 20%);
+  niezależny holdout = ostatnie 15% czasu, nieużywany w walk-forward ani
+  przy wyborze championa.
 - Walk-forward validation (okno rosnące), kalibracja prawdopodobieństw,
   wykrywanie overfittingu (luka train vs OOS), concept drift (PSI cech).
 - Champion/challenger: najlepszy kandydat wg walk-forward PnL netto zostaje
@@ -18,6 +24,7 @@ Artefakty modeli: data/models/<version>.pkl; rejestr: tabela ml_models.
 import json
 import os
 import pickle
+import re
 import time
 
 import numpy as np
@@ -34,6 +41,62 @@ ABSTAIN_MARGIN = 0.08            # |p-0.5| < margin => ABSTAIN
 MIN_ROWS = 240                   # min. próbek treningowych
 FEATURE_NAMES = ["rsi_n", "macd_n", "ema50_dev", "bb_pos", "vol_n", "ret_1",
                  "ret_4", "ret_12", "vol_ratio", "atr_n", "ema_cross", "dc_pos"]
+
+
+# ------------------------------------------------------- czas / foldy (P0-8)
+def candle_seconds(interval=None):
+    """Długość świecy w sekundach z config.CANDLE_INTERVAL ('1h' -> 3600).
+    Obsługuje sufiksy m/h/d; nieznany format -> 3600 (dotychczasowe 1h)."""
+    interval = interval or getattr(config, "CANDLE_INTERVAL", "1h")
+    m = re.match(r"^\s*(\d+)\s*([mhd])\s*$", str(interval))
+    if not m:
+        return 3600
+    return int(m.group(1)) * {"m": 60, "h": 3600, "d": 86400}[m.group(2)]
+
+
+def _time_folds(metas, folds=4, horizon=HORIZON):
+    """Foldy walk-forward na UNIKALNYCH timestampach (nie na wierszach).
+
+    Dla foldu k: test = k-ty blok unikalnych timestampów; train = próbki
+    wcześniejsze, po PURGE i EMBARGO: zostają tylko próbki spełniające
+        ts + horizon*świeca (koniec okna etykiety) + horizon*świeca (embargo)
+            < pierwszy timestamp testu,
+    więc okno etykiety żadnej próbki treningowej nie nachodzi na test,
+    a przerwa między ostatnim treningiem a pierwszym testem wynosi
+    > 2*horizon świec. Wszystkie próbki o wspólnym timestampie trafiają
+    zawsze do tego samego zbioru. Zwraca listę dictów z indeksami wierszy
+    oraz listami timestampów train/test."""
+    ts_arr = np.array([m[0] for m in metas], dtype=int)
+    uniq = np.unique(ts_arr)
+    block = len(uniq) // (folds + 1)
+    if block < 1:
+        return []
+    candle = candle_seconds()
+    out = []
+    for k in range(1, folds + 1):
+        test_ts = uniq[block * k: min(block * (k + 1), len(uniq))]
+        if not len(test_ts):
+            continue
+        test_start = int(test_ts[0])
+        train_idx = np.where(
+            ts_arr + 2 * horizon * candle < test_start)[0]
+        test_idx = np.where(np.isin(ts_arr, test_ts))[0]
+        out.append({"train_idx": train_idx, "test_idx": test_idx,
+                    "train_ts": sorted({int(ts_arr[i]) for i in train_idx}),
+                    "test_ts": [int(t) for t in test_ts]})
+    return out
+
+
+def _returns_for_metas(frames, metas, horizon=HORIZON):
+    """Zwrot brutto per próbka (z cen frames, wg (ts, symbol) z metas)."""
+    ret_map = {}
+    for sym, df in frames.items():
+        if df is None or len(df) < 80:
+            continue
+        fut = (df["close"].shift(-horizon) / df["close"] - 1.0).values
+        for i, t in enumerate(df["open_time"].values):
+            ret_map[(int(t), sym)] = fut[i]
+    return np.array([ret_map.get(m, np.nan) for m in metas])
 
 
 # ------------------------------------------------------------------ cechy i dane
@@ -153,17 +216,29 @@ class EnsembleModel:
 
 
 def _calibrate(model, X, y):
-    """Kalibracja sigmoid (Platt) przez CV; przy małej próbce — model surowy."""
+    """Kalibracja sigmoid (Platt) CHRONOLOGICZNA (audyt v2, P0-8).
+
+    Wcześniej CalibratedClassifierCV(cv=3) — losowe foldy CV mieszały
+    przyszłość z przeszłością. Teraz: model bazowy trenowany na pierwszych
+    80% wierszy, kalibracja cv='prefit' na ostatnich 20%. Wywołujący MUSI
+    podawać wiersze w kolejności czasowej (build_dataset sortuje po czasie,
+    a walk-forward bierze prefiksy czasowe — warunek spełniony).
+    Przy małej próbce / jednej klasie w segmencie — model surowy na całości."""
     from sklearn.calibration import CalibratedClassifierCV
     if isinstance(model, EnsembleModel):
         return model.fit(X, y)  # ensemble kalibruje członków wewnętrznie
+    X, y = np.asarray(X), np.asarray(y)
     if len(y) >= 300 and len(np.unique(y)) == 2:
-        try:
-            cal = CalibratedClassifierCV(model, method="sigmoid", cv=3)
-            cal.fit(X, y)
-            return cal
-        except Exception:
-            pass
+        split = int(len(y) * 0.8)
+        if len(np.unique(y[:split])) == 2 and len(np.unique(y[split:])) == 2:
+            try:
+                model.fit(X[:split], y[:split])
+                cal = CalibratedClassifierCV(model, method="sigmoid",
+                                             cv="prefit")
+                cal.fit(X[split:], y[split:])
+                return cal
+            except Exception:
+                pass
     model.fit(X, y)
     return model
 
@@ -189,39 +264,38 @@ def _psi(expected, actual, bins=10):
 
 
 def walk_forward(X, y, metas, make_model, folds=4, horizon=HORIZON):
-    """Walk-forward z embargo. Zwraca metryki OOS + PnL netto symulacji
-    (long, gdy p >= 0.6; koszt rundy ROUND_TRIP_COST na wejście)."""
+    """Walk-forward czasowy (P0-8): granice foldów na unikalnych
+    timestampach, purge + embargo w czasie (patrz _time_folds). Zwraca
+    metryki OOS oraz 'fold_test_ts'/'fold_train_ts' — listy timestampów
+    per fold (dowód braku leakage, klucz dodany wstecznie zgodnie)."""
     n = len(y)
     if n < MIN_ROWS:
         return None
-    fold = n // (folds + 1)
-    oos_p, oos_y, oos_ret = [], [], []
-    closes = None  # zwroty odtwarzamy z metas? — liczymy z y i fut przez build_dataset caller
+    oos_p, oos_y = [], []
     train_aucs = []
-    for k in range(1, folds + 1):
-        train_end = fold * k - horizon  # embargo
-        test_start, test_end = fold * k, min(fold * (k + 1), n)
-        if train_end < 100 or test_end - test_start < 20:
+    fold_test_ts, fold_train_ts = [], []
+    for f in _time_folds(metas, folds, horizon):
+        tr, te = f["train_idx"], f["test_idx"]
+        if len(tr) < 100 or len(te) < 20:
             continue
-        model = _calibrate(make_model(), X[:train_end], y[:train_end])
-        p = model.predict_proba(X[test_start:test_end])[:, 1]
+        model = _calibrate(make_model(), X[tr], y[tr])
+        p = model.predict_proba(X[te])[:, 1]
         oos_p.extend(p)
-        oos_y.extend(y[test_start:test_end])
+        oos_y.extend(y[te])
+        fold_test_ts.append(f["test_ts"])
+        fold_train_ts.append(f["train_ts"])
         try:
-            train_aucs.append(_auc(y[:train_end],
-                                   model.predict_proba(X[:train_end])[:, 1]))
+            train_aucs.append(_auc(y[tr], model.predict_proba(X[tr])[:, 1]))
         except Exception:
             pass
     if not oos_p:
         return None
     oos_p, oos_y = np.array(oos_p), np.array(oos_y)
-    # PnL: etykieta y=1 oznacza zwrot netto > 0; przybliżony PnL z trafień:
-    # wygrywająca transakcja = +średni zysk klasy 1 nieznany — używamy proxy:
-    # PnL = suma (p>0.6) * (2*y-1) * typowy |zwrot| liczony z klas w testach.
     return {"auc_oos": _auc(oos_y, oos_p),
             "auc_train": float(np.mean(train_aucs)) if train_aucs else None,
             "accuracy": float(np.mean((oos_p >= 0.5) == (oos_y >= 0.5))),
-            "n_oos": int(len(oos_y)), "base_rate": float(np.mean(oos_y))}
+            "n_oos": int(len(oos_y)), "base_rate": float(np.mean(oos_y)),
+            "fold_test_ts": fold_test_ts, "fold_train_ts": fold_train_ts}
 
 
 def walk_forward_pnl(frames, make_model, folds=4, horizon=HORIZON):
@@ -231,45 +305,104 @@ def walk_forward_pnl(frames, make_model, folds=4, horizon=HORIZON):
     if len(y) < MIN_ROWS:
         return None
     # zwrot brutto per próbka (do PnL): odtwórz z frames wg metas
-    ret_map = {}
-    for sym, df in frames.items():
-        if df is None or len(df) < 80:
-            continue
-        fut = (df["close"].shift(-horizon) / df["close"] - 1.0).values
-        for i, t in enumerate(df["open_time"].values):
-            ret_map[(int(t), sym)] = fut[i]
-    rets = np.array([ret_map.get(m, np.nan) for m in metas])
+    rets = _returns_for_metas(frames, metas, horizon)
     ok = ~np.isnan(rets)
     X, y, rets = X[ok], y[ok], rets[ok]
-    n = len(y)
-    fold = n // (folds + 1)
+    metas = [m for m, o in zip(metas, ok) if o]
     trades, pnls, oos_p, oos_y = 0, [], [], []
     train_aucs = []
-    for k in range(1, folds + 1):
-        train_end = fold * k - horizon
-        test_start, test_end = fold * k, min(fold * (k + 1), n)
-        if train_end < 100 or test_end - test_start < 20:
+    fold_test_ts, fold_train_ts = [], []
+    for f in _time_folds(metas, folds, horizon):
+        tr, te = f["train_idx"], f["test_idx"]
+        if len(tr) < 100 or len(te) < 20:
             continue
-        model = _calibrate(make_model(), X[:train_end], y[:train_end])
-        p = model.predict_proba(X[test_start:test_end])[:, 1]
+        model = _calibrate(make_model(), X[tr], y[tr])
+        p = model.predict_proba(X[te])[:, 1]
         oos_p.extend(p)
-        oos_y.extend(y[test_start:test_end])
-        train_aucs.append(_auc(y[:train_end], model.predict_proba(X[:train_end])[:, 1]))
+        oos_y.extend(y[te])
+        fold_test_ts.append(f["test_ts"])
+        fold_train_ts.append(f["train_ts"])
+        train_aucs.append(_auc(y[tr], model.predict_proba(X[tr])[:, 1]))
         for j, pj in enumerate(p):
             if pj >= 0.6:  # wejście long; ABSTAIN poniżej progu
                 trades += 1
-                pnls.append(rets[test_start + j] - ROUND_TRIP_COST)
+                pnls.append(rets[te[j]] - ROUND_TRIP_COST)
+    folds_info = {"fold_test_ts": fold_test_ts, "fold_train_ts": fold_train_ts}
     if not trades:
         return {"auc_oos": _auc(np.array(oos_y), np.array(oos_p)) if oos_y else 0.5,
                 "auc_train": float(np.mean(train_aucs)) if train_aucs else None,
                 "trades": 0, "pnl_total": 0.0, "pnl_per_trade": 0.0,
-                "n_oos": int(len(oos_y)), "base_rate": float(np.mean(oos_y))}
+                "n_oos": int(len(oos_y)), "base_rate": float(np.mean(oos_y)),
+                **folds_info}
     return {"auc_oos": _auc(np.array(oos_y), np.array(oos_p)),
             "auc_train": float(np.mean(train_aucs)) if train_aucs else None,
             "trades": trades, "pnl_total": float(np.sum(pnls)),
             "pnl_per_trade": float(np.mean(pnls)),
             "win_rate": float(np.mean(np.array(pnls) > 0)),
-            "n_oos": int(len(oos_y)), "base_rate": float(np.mean(oos_y))}
+            "n_oos": int(len(oos_y)), "base_rate": float(np.mean(oos_y)),
+            **folds_info}
+
+
+def evaluate_holdout(frames, model_ctor, holdout_frac=0.15, horizon=HORIZON):
+    """Niezależny holdout (P0-8 pkt 6): ostatnie `holdout_frac` CZASU to
+    zbiór testowy; model trenuje wyłącznie na wcześniejszych próbkach,
+    z tym samym purge+embargo co foldy walk-forward. Holdout nie bierze
+    udziału w walk-forward ani w wyborze championa (train_candidates
+    przycina frames do czasu < początek holdoutu przed walk-forward)."""
+    X, y, metas = build_dataset(frames, horizon)
+    if len(y) < MIN_ROWS:
+        return None
+    uniq = sorted({m[0] for m in metas})
+    if len(uniq) < 40:
+        return None
+    hold_start = int(uniq[int(len(uniq) * (1 - holdout_frac))])
+    candle = candle_seconds()
+    train_idx = np.array([i for i, m in enumerate(metas)
+                          if m[0] + 2 * horizon * candle < hold_start])
+    hold_idx = np.array([i for i, m in enumerate(metas)
+                         if m[0] >= hold_start])
+    if len(train_idx) < 100 or len(hold_idx) < 20:
+        return None
+    model = _calibrate(model_ctor(), X[train_idx], y[train_idx])
+    p = model.predict_proba(X[hold_idx])[:, 1]
+    rets = _returns_for_metas(frames, metas, horizon)
+    pnls = [rets[hold_idx[j]] - ROUND_TRIP_COST
+            for j, pj in enumerate(p)
+            if pj >= 0.6 and not np.isnan(rets[hold_idx[j]])]
+    return {"auc_oos": _auc(y[hold_idx], p),
+            "accuracy": float(np.mean((p >= 0.5) == (y[hold_idx] >= 0.5))),
+            "n_holdout": int(len(hold_idx)), "n_train": int(len(train_idx)),
+            "holdout_start_ts": hold_start,
+            "train_max_ts": int(max(metas[i][0] for i in train_idx)),
+            "trades": int(len(pnls)),
+            "pnl_per_trade": float(np.mean(pnls)) if pnls else 0.0,
+            "base_rate": float(np.mean(y[hold_idx]))}
+
+
+def _promotion_decision(champ_metrics, challenger_metrics):
+    """Awans championa (audyt v2, P2-20): challenger musi mieć (a) >= 10
+    transakcji, (b) pnl_per_trade > championa (po kosztach — PnL jest netto),
+    ORAZ (c) auc_oos >= auc_oos championa - 0.02. Zwraca (bool, powód)."""
+    trades = challenger_metrics.get("trades", 0) or 0
+    if trades < 10:
+        return False, (f"odrzucony: za mało transakcji challengera "
+                       f"({trades} < 10)")
+    c_pnl = challenger_metrics.get("pnl_per_trade", 0.0) or 0.0
+    h_pnl = champ_metrics.get("pnl_per_trade", 0.0) or 0.0
+    if not c_pnl > h_pnl:
+        return False, (f"odrzucony: brak przewagi PnL/trade nad championem "
+                       f"({c_pnl:.6f} <= {h_pnl:.6f}, po kosztach)")
+    c_auc = challenger_metrics.get("auc_oos", 0.5)
+    h_auc = champ_metrics.get("auc_oos", 0.5)
+    if c_auc is None:
+        c_auc = 0.5
+    if h_auc is None:
+        h_auc = 0.5
+    if c_auc < h_auc - 0.02:
+        return False, (f"odrzucony: auc_oos challengera {c_auc:.3f} < "
+                       f"auc_oos championa {h_auc:.3f} - 0.02 (P2-20)")
+    return True, ("przewaga PnL nad championem przy auc_oos w tolerancji "
+                  "0.02 (P2-20)")
 
 
 # ------------------------------------------------------------------ trening i rejestr
@@ -303,6 +436,19 @@ def train_candidates(conn, frames, force=False):
     X, y, metas = build_dataset(frames)
     if len(y) < MIN_ROWS:
         return {"trained": False, "reason": f"za mało danych ({len(y)} < {MIN_ROWS})"}
+    # Holdout (P0-8 pkt 6): ostatnie 15% czasu NIE wchodzi do walk-forward
+    # ani wyboru championa — walk-forward dostaje frames przycięte do
+    # świec < początek holdoutu (etykiety przy granicy odpadają same,
+    # bo przyszła świeca nie istnieje w przyciętych frames).
+    uniq_ts = sorted({m[0] for m in metas})
+    holdout_start = (int(uniq_ts[int(len(uniq_ts) * 0.85)])
+                     if len(uniq_ts) >= 40 else None)
+    if holdout_start is not None:
+        wf_frames = {sym: df[df["open_time"] < holdout_start]
+                     for sym, df in frames.items()
+                     if df is not None and (df["open_time"] < holdout_start).any()}
+    else:
+        wf_frames = frames
     last = conn.execute("SELECT MAX(trained_at) m FROM ml_models").fetchone()["m"]
     newest_data = max(m[0] for m in metas)
     if not force and last and newest_data <= last:
@@ -312,9 +458,12 @@ def train_candidates(conn, frames, force=False):
     fitted = {}
     for name, ctor in models.items():
         try:
-            wf = walk_forward_pnl(frames, ctor)
+            wf = walk_forward_pnl(wf_frames, ctor)
             if wf is None:
                 continue
+            # finalny fit na całości (predykcja na żywo) — dopuszczalny,
+            # bo kalibracja wewnątrz _calibrate jest chronologiczna,
+            # a ocena modelu pochodzi z walk-forward i holdoutu powyżej
             full = _calibrate(ctor(), X, y)
             results[name] = wf
             fitted[name] = full
@@ -328,7 +477,7 @@ def train_candidates(conn, frames, force=False):
         try:
             ctors = [(k, candidate_models()[k]) for k in ok_models
                      if k in candidate_models()]
-            wf_ens = walk_forward_pnl(frames, lambda: EnsembleModel(ctors))
+            wf_ens = walk_forward_pnl(wf_frames, lambda: EnsembleModel(ctors))
             if wf_ens:
                 results["ensemble"] = wf_ens
                 ens = EnsembleModel(ctors)
@@ -351,30 +500,48 @@ def train_candidates(conn, frames, force=False):
         r = ok_models[name]
         return (r.get("pnl_per_trade", 0.0), r.get("auc_oos", 0.5))
     best = max(ok_models, key=score)
+    # metryki holdoutu per model (model holdoutowy trenuje tylko na danych
+    # sprzed holdoutu — patrz evaluate_holdout); holdout NIE wpływa na wybór
+    holdouts = {}
+    for name in ok_models:
+        try:
+            if name == "ensemble":
+                ectors = [(k, candidate_models()[k]) for k in ok_models
+                          if k in candidate_models()]
+                holdouts[name] = evaluate_holdout(
+                    frames, lambda: EnsembleModel(ectors))
+            else:
+                holdouts[name] = evaluate_holdout(frames, candidate_models()[name])
+        except Exception:
+            holdouts[name] = None
     stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime())
     champ = current_champion(conn)
     report = {"trained": True, "rows": int(len(y)), "models": results,
-              "drift": drift, "challenger": best}
+              "drift": drift, "challenger": best,
+              "holdout": holdouts.get(best),
+              "holdout_start_ts": holdout_start}
     for name, wf in ok_models.items():
         overfit = None
         if wf.get("auc_train") is not None:
             overfit = round(wf["auc_train"] - wf["auc_oos"], 3)
-        metrics = {**wf, "overfit_gap": overfit, "drift": drift}
+        metrics = {**wf, "overfit_gap": overfit, "drift": drift,
+                   "holdout": holdouts.get(name)}
         version = f"ML-{stamp}-{name.upper()}"
         artifact = _save_artifact(version, fitted[name])
         status = "challenger" if name == best else "retired"
         _register(conn, version, name, status, metrics, int(len(y)), artifact)
         if name == best:
             report["challenger_version"] = version
-    # awans: challenger lepszy od championa (PnL/trade) albo brak championa
+    # awans: brak championa albo bramka P2-20 (PnL/trade + AUC w tolerancji
+    # 0.02 + >= 10 transakcji); powód odrzucenia trafia do raportu treningu
     if champ is None:
         promote = True
         reason = "pierwszy champion"
     else:
         cm = json.loads(champ["metrics"] or "{}")
-        promote = score(best)[0] > cm.get("pnl_per_trade", 0.0) and \
-            ok_models[best].get("trades", 0) >= 10
-        reason = "przewaga PnL nad championem" if promote else "champion utrzymany"
+        promote, decision_reason = _promotion_decision(cm, ok_models[best])
+        reason = decision_reason if promote else \
+            f"champion utrzymany: {decision_reason}"
     if promote:
         conn.execute("UPDATE ml_models SET status='retired' WHERE status='champion'")
         conn.execute("UPDATE ml_models SET status='champion' WHERE version=?",
@@ -382,6 +549,7 @@ def train_candidates(conn, frames, force=False):
         conn.commit()
     report["promoted"] = promote
     report["promotion_reason"] = reason
+    report["challenger_rejected_reason"] = None if promote else reason
     db.log_audit(conn, "ml_training", True, {"challenger": best, "promoted": promote,
                                              "rows": int(len(y)), "drift": drift})
     return report

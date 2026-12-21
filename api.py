@@ -54,12 +54,26 @@ def summary(x_api_token: str | None = Header(default=None)):
             "SELECT COUNT(*) c FROM positions WHERE qty>0").fetchone()["c"]
         out["trades"] = conn.execute("SELECT COUNT(*) c FROM trades").fetchone()["c"]
         out["decisions"] = conn.execute("SELECT COUNT(*) c FROM decisions").fetchone()["c"]
+        # Audyt v2 (P1-15): total_equity TYLKO z kompletnych wycen — ta sama
+        # zasada co broker.equity(); niekompletna wycena nie udaje bieżącej.
         out["total_equity"] = conn.execute(
             "SELECT COALESCE(SUM(equity),0) s FROM (SELECT equity FROM valuations v "
-            "WHERE (portfolio_id, ts) IN (SELECT portfolio_id, MAX(ts) FROM valuations "
-            "GROUP BY portfolio_id))").fetchone()["s"]
+            "WHERE v.complete=1 AND (portfolio_id, ts) IN (SELECT portfolio_id, MAX(ts) "
+            "FROM valuations WHERE complete=1 GROUP BY portfolio_id))").fetchone()["s"]
+        out["valuations_complete_only"] = True
         row = conn.execute("SELECT value FROM risk_state WHERE key='global_stop'").fetchone()
         out["global_stop"] = bool(row and json.loads(row["value"]).get("active"))
+        # status danych: świeżość cen per symbol + tryb wykonania (P0-2/P1-15)
+        import config as _cfg
+        import market_data as _md
+        _, quality = _md.latest_prices_with_quality(conn)
+        out["data_quality"] = {
+            s: {"ok": q.ok, "reason": q.reason,
+                "age_sec": (round(q.age_sec, 1) if q.age_sec is not None else None),
+                "source": q.source}
+            for s, q in quality.items()}
+        out["data_fresh"] = all(q.ok for q in quality.values())
+        out["execution_mode"] = _cfg.EXECUTION_MODE
         out["ts"] = db.now()
         return out
     finally:
@@ -73,7 +87,8 @@ def portfolios(x_api_token: str | None = Header(default=None)):
     try:
         cur = conn.execute(
             "SELECT p.*, (SELECT equity FROM valuations v WHERE v.portfolio_id=p.id "
-            "ORDER BY ts DESC LIMIT 1) AS equity, (SELECT COUNT(*) FROM positions po "
+            "AND v.complete=1 ORDER BY ts DESC LIMIT 1) AS equity, "
+            "(SELECT COUNT(*) FROM positions po "
             "WHERE po.portfolio_id=p.id AND po.qty>0) AS open_pos FROM portfolios p "
             "ORDER BY p.kind, p.family, p.id")
         out = _rows(cur)

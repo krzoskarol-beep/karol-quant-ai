@@ -14,7 +14,14 @@ import market_data
 
 def generate(conn, path=None):
     path = path or os.path.join(config.BASE_DIR, "dashboard.html")
-    prices = market_data.latest_prices(conn)
+    # Audyt v2 (P1-15): status danych na dashboardzie — świeżość cen per
+    # symbol z tego samego mechanizmu jakości co API i broker.
+    prices, quality = market_data.latest_prices_with_quality(conn)
+    fresh_n = sum(1 for q in quality.values() if q.ok)
+    problems = [f"{s}: {q.reason}" for s, q in quality.items() if not q.ok]
+    data_status_txt = (f"{fresh_n}/{len(quality)} symboli świeżych; "
+                       f"tryb wykonania: {config.EXECUTION_MODE}"
+                       + (f"; PROBLEMY: {'; '.join(problems)}" if problems else ""))
     from broker import PaperBroker
     broker = PaperBroker(conn)
     main, lab = [], []
@@ -49,6 +56,7 @@ table{{border-collapse:collapse;width:100%;margin-bottom:24px}}
 td,th{{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:14px}}
 .card{{background:#f4f4f5;border-radius:10px;padding:12px 16px;margin-bottom:16px}}</style></head>
 <body><h1>KAROL QUANT AI</h1><p>Paper trading — kapitał wyłącznie symulacyjny.</p>
+<div class="card"><h2>Status danych</h2><p>{html.escape(data_status_txt)}</p></div>
 <div class="card"><h2>Crash Risk</h2><p style="font-size:22px">{html.escape(crash_txt)}</p></div>
 <h2>Portfele główne (12)</h2><table><tr><th>Nazwa</th><th>Equity USD</th><th>Wynik</th><th>Readiness</th></tr>
 {table(main)}</table>

@@ -70,7 +70,8 @@ def main():
             book = execution_engine.fetch_book(
                 config.DEFAULT_EXECUTION_EXCHANGE, sym, limit=50)
         except Exception as e:
-            print(f"order book {sym} niedostępny: {e} (fallback legacy)")
+            print(f"order book {sym} niedostępny: {e} "
+                  f"(tryb {config.EXECUTION_MODE}: brak wykonania bez książki)")
         context[sym] = {"depth": depths[sym], "book": book,
                         "funding_rate": foi["funding_rate"], "funding": foi}
     news_stats = {"count": 0, "mean_sentiment": 0.0}

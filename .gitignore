@@ -1,3 +1,13 @@
 data/
 __pycache__/
 *.pyc
+
+# Audyt v2 (P3-26): artefakty runtime — nie commitować
+*.db
+*.db-wal
+*.db-shm
+.coverage
+.pytest_cache/
+reports/
+logs/*.log
+*.joblib.tmp
