@@ -41,7 +41,8 @@ Dowody: `TEST_RESULTS.md`, `logs/final_test_output.txt`, `logs/cycle_output.json
 | A5 | Copy trading prawdziwy: Hyperliquid leaderboard+pozycje, EDGAR Form 4/13F, ranking inwestorów, kopiowanie papierowe do main_copy ze źródłem+ID; House Watcher niedostępny = status, nie dane | ✅ | tests/test_stage5_copy.py (7/7, w tym live); przebieg live: HL 100 kont, EDGAR +27 Form 4, +60 holdingów 13F |
 | A6 | Whale tracking prawdziwy: BTC (mempool.space/blockchain.info), ETH RPC, stablecoin flows USDT/USDC, Solana RPC, Blockchair; transfer != trade; inflow/outflow tylko z etykietami giełd; sygnał on-chain dla strategii WHL | ✅ (Solana: publiczne RPC okresowo 429 — status uczciwy) | tests/test_stage6_whale.py (9/9, w tym live); przebieg live: 46 nowych zdarzeń |
 | A7 | ML prawdziwy: porównanie modeli (sklearn: logreg/RF/GBM + ensemble; xgb/lgbm/catboost zablokowane przez proxy PyPI — kod warunkowy), cel netto po kosztach, leakage control, walk-forward+embargo, kalibracja, overfitting gap, drift PSI, champion/challenger+rollback, ABSTAIN | ✅ (uczciwie: bieżące modele mają ujemny WF PnL po kosztach) | tests/test_stage7_ml.py (11/11); trening live na kopii produkcji: 3 488 próbek, champion RF AUC 0,527 |
-| A8–A13 | kolejne etapy wg AUDIT_PROGRESS.md | 🟡 w toku | AUDIT_PROGRESS.md |
+| A8 | Agenci zintegrowani: głosy per instrument z decision_id+uzasadnieniem, agent krytyczny, analiza konfliktów, weto Risk Managera egzekwowane w brokerze (risk_state), ewaluacja OOS głosów i dynamiczne wagi, bramka HYB, benchmarki niezależne | ✅ | tests/test_stage8_agents.py (9/9); cykl na kopii produkcji: 208 głosów powiązanych z decyzjami |
+| A9–A13 | kolejne etapy wg AUDIT_PROGRESS.md | 🟡 w toku | AUDIT_PROGRESS.md |
 
 ## W trakcie weryfikacji długoterminowej
 - Forward testing do LEVEL 5 (min. 90 dni) — wszystkie strategie startują z L0/L1.

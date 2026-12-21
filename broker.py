@@ -180,7 +180,9 @@ class PaperBroker:
                     "exchange": exchange, "ts": db.now()}
 
             def reject(why):
-                self._insert_order(base, "REJECTED", "legacy")
+                # powód odrzucenia trafia do rekordu zlecenia (audyt, Etap 8)
+                self._insert_order({**base, "reason": f"{base['reason']}|{why}"},
+                                   "REJECTED", "legacy")
                 conn.execute("COMMIT")
                 log.warning("zlecenie odrzucone %s: %s", order_id, why)
                 return None

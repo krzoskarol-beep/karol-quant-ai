@@ -133,9 +133,22 @@ def main():
     except Exception as e:
         print(f"whale tracking błąd: {e}")
 
-    # 4) KONSENSUS AGENTÓW dla BTC (reprezentatywny) — zapis głosów do bazy
-    consensus_action, consensus_conf, _ = agents.consensus(
-        conn, "BTCUSDT", market.get("BTCUSDT"), context["BTCUSDT"])
+    # 4) KONSENSUS AGENTÓW dla KAŻDEGO instrumentu (Etap 8) — głosy z decision_id
+    # i uzasadnieniami w bazie; weto Risk Managera egzekwowane w brokerze.
+    import broker as broker_mod
+    broker_mod.set_veto_fn(agents.broker_veto_fn)
+    consensus_by_symbol = {}
+    for sym in config.CRYPTO_SYMBOLS:
+        agents.refresh_veto_state(conn, sym, context[sym])
+        act, conf, votes, meta = agents.consensus(
+            conn, sym, market.get(sym), context[sym])
+        consensus_by_symbol[sym] = (act, conf)
+        context[sym]["agent_consensus"] = {
+            "action": act, "confidence": conf, "conflict": meta["conflict"],
+            "vote_rows": [v.get("row_id") for v in votes]}
+    consensus_action, consensus_conf = consensus_by_symbol.get(
+        "BTCUSDT", ("HOLD", 0.0))
+    evaluated_votes = agents.evaluate_votes(conn, prices)
 
     # 5) PORTFELE GŁÓWNE + CAPITAL PROTECTION
     summary = {"main_ops": {}, "lab_ops": 0, "protection_triggered": []}

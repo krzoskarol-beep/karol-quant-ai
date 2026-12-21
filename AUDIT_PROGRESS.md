@@ -24,7 +24,7 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [x] Etap 5 — copy trading (Hyperliquid, EDGAR 13F/Form 4)
 - [x] Etap 6 — whale tracking (mempool.space/blockchain.info, ETH RPC, stablecoin flows)
 - [x] Etap 7 — ML: sklearn (logreg/RF/GBM/ensemble), champion/challenger; xgb/lgbm/catboost niedostępne (PyPI blokuje proxy — kod je obsłuży, gdy się pojawią)
-- [ ] Etap 8 — agenci zintegrowani z decyzjami, weto w brokerze, agent krytyczny
+- [x] Etap 8 — agenci zintegrowani z decyzjami, weto w brokerze, agent krytyczny
 - [ ] Etap 9 — universe 100+ krypto, akcje/ETF USA, jakość danych
 - [ ] Etap 10 — infra: pyproject, Dockerfile, CI, migracje, backup/restore, health check
 - [ ] Etap 11 — dashboard FastAPI + React/TS (fallback SPA)
@@ -33,6 +33,28 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [ ] Weryfikacja końcowa z GitHuba do pustego katalogu
 
 ## Log
+### Etap 8 — AGENCI ZINTEGROWANI Z DECYZJAMI (2026-12-21) ✅
+- agents.py przebudowany: głosy dla KAŻDEGO instrumentu (nie tylko BTC),
+  zapisywane z decision_id i pełnym uzasadnieniem (dowody, ryzyka, warunki
+  unieważnienia, cena odniesienia). Konsensus zwraca też meta z analizą
+  konfliktów (dyspersja głosów; wysoki konflikt -> sygnał w signals).
+- Agent krytyczny (Devil's Advocate, 13. głos): głosuje przeciw większości
+  tylko przy realnych kontrargumentach (RSI skrajne, manipulacja, funding,
+  odwrotne przepływy on-chain); inaczej ABSTAIN.
+- Whale Tracker używa sygnału on-chain (Etap 6), ML Analyst — championa
+  ml_engine z ABSTAIN (Etap 7).
+- Weto Risk Managera EGZEKWOWANE w brokerze: run_cycle ustawia
+  broker.set_veto_fn(agents.broker_veto_fn); stan weta per symbol w risk_state
+  (ważność 2 h); odrzucone zlecenie ma powód w rekordzie orders (poprawka
+  brokera: reject() zapisuje przyczynę).
+- Ewaluacja OOS głosów (evaluate_votes, horyzont 4 h) uzupełnia correct;
+  wagi agentów liczone z trafności po >=10 ocenionych głosach.
+- Strategie HYB (use_agents) konsultują konsensus: SELL blokuje zakup,
+  głosy linkowane do decision_id decyzji; benchmarki bez zmian (test).
+- Dowód: cykl na kopii produkcji OK — po cyklu 208 głosów powiązanych
+  z decyzjami, 16 głosów krytyka, whale_events rosną.
+- TESTY: tests/test_stage8_agents.py — 9/9 (+ regresja Etapu 1: 14/14).
+
 ### Etap 7 — MACHINE LEARNING PRAWDZIWY (2026-12-21) ✅
 - ml_engine.py: porównanie modeli (LogReg, RandomForest, GradientBoosting,
   Ensemble soft-voting; XGBoost/LightGBM/CatBoost: instalacja z PyPI

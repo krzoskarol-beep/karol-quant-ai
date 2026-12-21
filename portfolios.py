@@ -107,6 +107,18 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
         action, conf, ev = strategies.signal_for(code, params, df, ctx)
         did = db.new_decision_id()
         db.log_decision(conn, did, pid, sym, action, conf, ev, f"strategy:{pf['version']}")
+        # Etap 8 audytu: strategie z use_agents (rodzina HYB) konsultują
+        # konsensus agentów — konsensus SELL blokuje zakup, głosy są linkowane
+        # do decyzji. Strategie benchmarkowe NIE korzystają z agentów.
+        if code == "HYB" or params.get("use_agents"):
+            ac = ctx.get("agent_consensus") or {}
+            if ac:
+                import agents as agents_mod
+                agents_mod.link_votes_to_decision(conn, ac.get("vote_rows"), did)
+                ev["agent_consensus"] = ac.get("action")
+                if action == "BUY" and ac.get("action") == "SELL":
+                    ops.append({"op": "agent_consensus_block", "symbol": sym})
+                    continue
         pos = broker.get_position(pid, sym)
         last = df.iloc[-1]
         move = float(last["ret_1"] or 0.0)
