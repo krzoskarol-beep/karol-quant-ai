@@ -74,6 +74,22 @@ def main():
         news_stats = news_engine.aggregate_sentiment(conn)
     ml_model = strategies.train_ml_model(market.get("BTCUSDT"))
     context["ml_model"] = ml_model
+    # Etap 7 audytu: silnik ML — trening kandydatów przy nowych danych
+    # (throttle w środku) + predykcje championa per symbol (z ABSTAIN)
+    try:
+        import ml_engine
+        ml_report = ml_engine.train_candidates(conn, raw)
+        if ml_report.get("trained"):
+            print(f"ML trening: {ml_report.get('challenger')} "
+                  f"promoted={ml_report.get('promoted')}")
+        ml_engine.rollback(conn)
+        for sym in config.CRYPTO_SYMBOLS:
+            pred = ml_engine.predict_for_symbol(conn, raw.get(sym))
+            context[sym]["ml_prediction"] = pred
+            if pred.get("p_up") is not None:
+                context[sym]["ml_p"] = pred["p_up"]
+    except Exception as e:
+        print(f"ML engine błąd: {e}")
     for sym in config.CRYPTO_SYMBOLS:
         context[sym]["sentiment"] = news_stats["mean_sentiment"]
 

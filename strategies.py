@@ -197,6 +197,17 @@ def signal_for(code, params, df, context=None):
         if sent < params["sentiment_sell"]:
             return "SELL", 0.6, ev
     elif code == "MLX":
+        # Etap 7 audytu: champion z ml_engine (porównanie modeli, walk-forward);
+        # ABSTAIN modelu = HOLD strategii. Legacy model tylko jako fallback.
+        pred = context.get("ml_prediction")
+        if pred is not None:
+            ev["ml_model_version"] = pred.get("model_version")
+            ev["p_up"] = pred.get("p_up")
+            if pred["action"] == "BUY" and (pred.get("p_up") or 0) > params["threshold"]:
+                return "BUY", float(pred["p_up"]), ev
+            if pred["action"] == "SELL" and (pred.get("p_up") or 1) < 1 - params["threshold"]:
+                return "SELL", 1 - float(pred["p_up"]), ev
+            return "HOLD", 0.3, ev
         model = context.get("ml_model")
         if model is not None:
             feats = indicators.feature_vector(r).reshape(1, -1)

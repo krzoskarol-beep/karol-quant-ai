@@ -23,7 +23,7 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [x] Etap 4 — ochrona zysków A–H równolegle + nowe mechanizmy + backtest wariantów
 - [x] Etap 5 — copy trading (Hyperliquid, EDGAR 13F/Form 4)
 - [x] Etap 6 — whale tracking (mempool.space/blockchain.info, ETH RPC, stablecoin flows)
-- [ ] Etap 7 — ML: sklearn (+xgb/lgbm/catboost jeśli instalowalne), champion/challenger
+- [x] Etap 7 — ML: sklearn (logreg/RF/GBM/ensemble), champion/challenger; xgb/lgbm/catboost niedostępne (PyPI blokuje proxy — kod je obsłuży, gdy się pojawią)
 - [ ] Etap 8 — agenci zintegrowani z decyzjami, weto w brokerze, agent krytyczny
 - [ ] Etap 9 — universe 100+ krypto, akcje/ETF USA, jakość danych
 - [ ] Etap 10 — infra: pyproject, Dockerfile, CI, migracje, backup/restore, health check
@@ -33,6 +33,28 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [ ] Weryfikacja końcowa z GitHuba do pustego katalogu
 
 ## Log
+### Etap 7 — MACHINE LEARNING PRAWDZIWY (2026-12-21) ✅
+- ml_engine.py: porównanie modeli (LogReg, RandomForest, GradientBoosting,
+  Ensemble soft-voting; XGBoost/LightGBM/CatBoost: instalacja z PyPI
+  zablokowana przez proxy środowiska — candidate_models() pomija je
+  i raportuje faktycznych uczestników; kod gotowy na ich pojawienie się).
+- Cel: zwrot NETTO po kosztach (etykieta: zwrot horyzontu 4h > koszt rundy
+  0,3%). Cechy przyczynowe (12) — test leakage: zmiana przyszłości nie
+  zmienia cech przeszłości. Walk-forward z embargo=H, kalibracja Platta,
+  overfit gap (train vs OOS AUC), concept drift PSI per cecha, rejestr
+  wersji w ml_models + artefakty pickle w data/models/.
+- Champion/challenger: awans tylko przy przewadze PnL/trade nad championem
+  (i >=10 transakcjach WF); rollback przy alercie dryfu championa.
+  Predykcja z ABSTAIN przy |p-0.5|<0,08 albo braku modelu.
+- Integracja: run_cycle trenuje przy nowych danych (throttle po czasie
+  świec) i wstrzykuje context['ml_prediction']/['ml_p'] per symbol;
+  strategie MLX konsumują championa (fallback legacy oznaczony).
+- Live na kopii produkcji (3 488 próbek, 8 symboli): RF najlepszy
+  (AUC OOS 0,527), ensemble 0,514; WSZYSTKIE modele ujemny PnL/trade
+  po kosztach (-0,11% do -0,41%) — raportowane wprost; drift PSI wysoki
+  dla ema50_dev/vol/atr = realna zmiana reżimu w próbce, nie błąd.
+- TESTY: tests/test_stage7_ml.py — 11/11.
+
 ### Etap 6 — WHALE TRACKING PRAWDZIWY (2026-12-21) ✅
 - whale.py: BTC (mempool.space -> fallback blockchain.info; mempool.space
   z tej VM timeoutuje, blockchain.info odpowiada), ETH przez publiczne RPC
