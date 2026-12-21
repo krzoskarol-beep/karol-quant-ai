@@ -161,10 +161,22 @@ def signal_for(code, params, df, context=None):
             if close < float(r["open"]):
                 return "SELL", 0.66, ev
     elif code == "CPY":
+        # Etap 5 audytu: najpierw RZECZYWY sygnał z publicznych pozycji
+        # inwestorów Hyperliquid (context['copy_signal']); dopiero gdy go brak —
+        # fallback wewnętrzny, jawnie oznaczony jako internal_fallback.
+        cs = context.get("copy_signal")
+        if cs:
+            ev["copy_source"] = cs["source"]
+            ev["copy_strength"] = cs["strength"]
+            ev["copy_observations"] = cs["observations"]
+            if cs["direction"] in ("BUY", "SELL") and cs["strength"] >= 0.3:
+                return cs["direction"], 0.4 + 0.5 * cs["strength"], ev
+            return "HOLD", 0.3, ev
         leader = params["leader"]
         sub_params = _variant_params(leader, 4)
         a, c, e = signal_for(leader, sub_params, df, context)
         ev["leader"], ev["leader_action"] = leader, a
+        ev["copy_source"] = "internal_fallback"
         if a in ("BUY", "SELL"):
             return a, c * params["copy_weight"] + 0.2, ev
     elif code == "NWS":

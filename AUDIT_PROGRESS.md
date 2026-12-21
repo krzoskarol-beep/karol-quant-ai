@@ -21,7 +21,7 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [x] Etap 2 — silnik order book (execution_engine.py)
 - [x] Etap 3 — streaming 24/7 (ws_stream.py przebudowa)
 - [x] Etap 4 — ochrona zysków A–H równolegle + nowe mechanizmy + backtest wariantów
-- [ ] Etap 5 — copy trading (Hyperliquid, EDGAR 13F/Form 4)
+- [x] Etap 5 — copy trading (Hyperliquid, EDGAR 13F/Form 4)
 - [ ] Etap 6 — whale tracking (mempool.space, ETH RPC, stablecoin flows)
 - [ ] Etap 7 — ML: sklearn (+xgb/lgbm/catboost jeśli instalowalne), champion/challenger
 - [ ] Etap 8 — agenci zintegrowani z decyzjami, weto w brokerze, agent krytyczny
@@ -33,6 +33,26 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [ ] Weryfikacja końcowa z GitHuba do pustego katalogu
 
 ## Log
+### Etap 5 — COPY TRADING PRAWDZIWY (2026-12-20) ✅
+- copy_trading.py: Hyperliquid leaderboard (stats-data, 48 449 kont) z rankingiem
+  (kapitał ≥100k, dodatni PnL allTime, score logarytmiczny: ROI+konsystencja
+  okien+kapitał-kara za ujemne okna) — top 100 w tabeli investors; pozycje
+  top kont przez api.hyperliquid.xyz/info clearinghouseState (retry na 429).
+- SEC EDGAR na żywo działa: Form 4 (watchlista 10 spółek, tylko kody P/S)
+  +27 prawdziwych transakcji insiderów; 13F-HR (Berkshire/Bridgewater/
+  Renaissance/Citadel) +60 holdingów. Dwa błędy naprawione po teście live:
+  prefiks xslF345X06/ w primaryDocument i losowe nazwy pliku tabeli 13F.
+- House Stock Watcher: źródła publiczne zwracają 403/zamykają połączenie —
+  status 'unavailable', zero generowanych danych (zgodnie z zasadą audytu).
+- run_copy_cycle: papierowe kopiowanie LONG pozycji top5 do main_copy
+  (skala = udział pozycji w koncie inwestora, cap 25% equity; zamknięcie
+  przez inwestora = nasza sprzedaż; copy_events ze źródłem i ID inwestora).
+  Przebieg live 20.12: top5 kont miało 0 otwartych pozycji -> 0 kopii
+  (uczciwy wynik; mechanizm dowodzi test mockowany: otwarcie+zamknięcie).
+- strategies CPY: najpierw prawdziwy copy_signal (kierunek netto publicznych
+  pozycji HL), fallback wewnętrzny jawnie oznaczony 'internal_fallback'.
+- TESTY: tests/test_stage5_copy.py — 7/7 (w tym live leaderboard+pozycje).
+
 ### Etap 4 — OCHRONA ZYSKÓW (2026-12-20) ✅
 - protection.py przebudowany: wszystkie warianty A–H jako równoległe trackery
   utrwalone w protection_state (tylko aktywny C wykonuje wyjścia; reszta to

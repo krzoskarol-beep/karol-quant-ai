@@ -16,6 +16,7 @@ import analytics
 import agents
 import auditor
 import config
+import copy_trading
 import counterfactual
 import db
 import indicators
@@ -94,6 +95,15 @@ def main():
                              "crash_band": crash_band_name,
                              "regime": gmi["regime"], "vix": gmi.get("vix")})
 
+    # 3b) COPY TRADING (Etap 5): odświeżenie źródeł co >=6h + sygnały kopiowania
+    last_copy = conn.execute(
+        "SELECT MAX(ts) m FROM audit_log WHERE kind='copy_trading'").fetchone()["m"]
+    if not last_copy or db.now() - last_copy > 6 * 3600:
+        copy_status = copy_trading.refresh_all(conn)
+        print(f"copy trading refresh: {copy_status}")
+    for sym in config.CRYPTO_SYMBOLS:
+        context[sym]["copy_signal"] = copy_trading.copy_signal_for_symbol(conn, sym)
+
     # 4) KONSENSUS AGENTÓW dla BTC (reprezentatywny) — zapis głosów do bazy
     consensus_action, consensus_conf, _ = agents.consensus(
         conn, "BTCUSDT", market.get("BTCUSDT"), context["BTCUSDT"])
@@ -102,6 +112,8 @@ def main():
     summary = {"main_ops": {}, "lab_ops": 0, "protection_triggered": []}
     if not args.lab_only:
         for pid, name, *_ in portfolios.MAIN_PORTFOLIOS:
+            if pid == "main_copy":
+                continue  # main_copy prowadzi run_copy_cycle (Etap 5), nie sygnały CPY
             pf = broker.get_portfolio(pid)
             eq = broker.equity(pid, prices)["equity"]
             prot = protection.update(
@@ -125,6 +137,27 @@ def main():
                     counterfactual.register_for_decision(
                         conn, did, pid, op["symbol"], op["op"],
                         prices.get(op["symbol"], 0))
+
+    # 5b) COPY: papierowe kopiowanie top inwestorów do main_copy
+    if not args.lab_only:
+        try:
+            pf_c = broker.get_portfolio("main_copy")
+            eq_c = broker.equity("main_copy", prices)["equity"]
+            prot_c = protection.update(
+                conn, "main_copy", eq_c, pf_c["initial_capital"], variant="C",
+                ctx={"crash_score": crash_score})
+            if prot_c["triggered"]:
+                for pos in broker.positions("main_copy"):
+                    broker.execute("main_copy", pos["symbol"], "SELL",
+                                   price=prices.get(pos["symbol"]),
+                                   reason="capital_protection")
+                summary["protection_triggered"].append("main_copy")
+            else:
+                summary["copy_ops"] = copy_trading.run_copy_cycle(conn, broker, prices)
+            broker.snapshot_equity("main_copy", prices)
+        except Exception as e:
+            summary["copy_ops"] = []
+            print(f"copy cycle błąd: {e}")
 
     # 6) LAB — 100 wariantów na tych samych danych (zero dodatkowych pobrań)
     lab_pids = [r["id"] for r in conn.execute(
