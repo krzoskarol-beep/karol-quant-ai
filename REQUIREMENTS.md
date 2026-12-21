@@ -36,7 +36,8 @@ Dowody: `TEST_RESULTS.md`, `logs/final_test_output.txt`, `logs/cycle_output.json
 | A1 | Decimal w księgowości (money.py) + reconcile z pełnej historii (Decimal) | ✅ | reconcile 112/112 na kopii produkcji |
 | A1 | Budżet zakupu obejmuje prowizję (INCLUDE_FEE_IN_BUDGET) | ✅ | test_budget_includes_fee |
 | A2 | Silnik order book: asks/bids, głębokość, VWAP, spread, partiale z książki, prowizje per giełda (Kraken 0,4%), min. zlecenia, niewykonane zlecenia | ✅ | tests/test_stage2_execution.py (12/12, w tym live z 3 giełd) |
-| A3–A13 | kolejne etapy wg AUDIT_PROGRESS.md | 🟡 w toku | AUDIT_PROGRESS.md |
+| A3 | Streaming 24/7: reconnect/backoff, heartbeat, sync książki z wykrywaniem luk, fallback REST, watchdog, osobne interwały ochrony/analizy | ✅ (tryb REST w tej VM — WS blokuje geo/proxy Binance) | tests/test_stage3_stream.py (8/8) + smoke 25 s na żywo |
+| A4–A13 | kolejne etapy wg AUDIT_PROGRESS.md | 🟡 w toku | AUDIT_PROGRESS.md |
 
 ## W trakcie weryfikacji długoterminowej
 - Forward testing do LEVEL 5 (min. 90 dni) — wszystkie strategie startują z L0/L1.

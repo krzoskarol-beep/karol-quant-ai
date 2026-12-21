@@ -1,0 +1,1 @@
+{"ts": 1797828060, "mode": "rest", "uptime_sec": 20, "messages": 12, "reconnects": 2, "ws_failures": 2, "validation_errors": 0, "book_gaps": 0, "avg_latency_ms": 286.0, "last_msg_age_sec": 0.2, "prices": {"BTCUSDT": 45548.02, "ETHUSDT": 1504.71}}

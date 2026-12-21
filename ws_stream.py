@@ -1,32 +1,339 @@
-"""Odbiór danych WebSocket z Binance (rozdz. 39: dowód działania strumienia WS).
+"""Usługa strumienia rynku 24/7 (Etap 3 audytu) — zastępuje jednorazowy probe.
 
-Główny silnik danych działa na REST pollingu (współdzielony cache); ten moduł
-dostarcza kanał WS do szybkich aktualizacji cen i służy jako test strumienia.
+Funkcje:
+- ciągły strumień WebSocket (Binance combined streams: miniTicker + depth),
+- automatyczne ponowne połączenie z backoffem wykładniczym,
+- heartbeat (ping/pong websocket-client + znacznik czasu ostatniej wiadomości),
+- wykrywanie luk w sekwencji depth (U/u) i synchronizacja order booku
+  (snapshot REST + delty, resync przy luce),
+- walidacja danych (JSON, pola, ceny > 0),
+- automatyczny fallback REST po serii nieudanych reconnectów; okresowa próba
+  powrotu do WS; tryb pracy jawnie raportowany w heartbeat,
+- watchdog: osobny wątek wykrywa zastój strumienia i wymusza reconnect,
+- monitoring opóźnień (czas podróży wiadomości / zapytania REST),
+- plik heartbeat logs/stream_heartbeat.json (stan usługi dla health checka),
+- osobne interwały: ochrona kapitału (domyślnie 10 s) vs analiza strategii
+  (domyślnie 300 s) — callbacki podpinane przez run_stream.py,
+- tryb daemon: obsługa SIGTERM/SIGINT, plik PID.
+
+UWAGA ŚRODOWISKOWA (uczciwie): proxy tej VM blokuje wss (timeout połączenia) —
+usługa wykrywa to po serii prób i działa w trybie REST-fallback, co widać
+w heartbeat (mode='rest'). Gdy WS stanie się osiągalny, wraca do niego sama.
 """
 import json
+import logging
+import os
+import signal
+import threading
+import time
 
-import websocket
+import requests
 
-WS_BASE = "wss://stream.binance.com:9443/ws"
+import config
+
+log = logging.getLogger("quant.stream")
+
+WS_BASE = "wss://stream.binance.com:9443/stream"
+HEARTBEAT_PATH = os.path.join(config.LOGS_DIR, "stream_heartbeat.json")
+PID_PATH = os.path.join(config.LOGS_DIR, "stream.pid")
+
+
+class BookSync:
+    """Synchronizacja książki: snapshot + delty z kontrolą sekwencji."""
+
+    def __init__(self):
+        self.bids = {}
+        self.asks = {}
+        self.last_update_id = None
+        self.gaps = 0
+
+    def reset(self, snapshot):
+        self.bids = {float(p): float(q) for p, q in snapshot["bids"]}
+        self.asks = {float(p): float(q) for p, q in snapshot["asks"]}
+        self.last_update_id = snapshot["lastUpdateId"]
+        return True
+
+    def apply_diff(self, U, u, bids, asks):
+        """Zwraca False, gdy wykryto lukę sekwencji (wymagany resync)."""
+        if self.last_update_id is None:
+            return False
+        if u <= self.last_update_id:
+            return True  # stara delta — ignoruj
+        if U > self.last_update_id + 1:
+            self.gaps += 1
+            return False
+        for p, q in bids:
+            p, q = float(p), float(q)
+            if q == 0:
+                self.bids.pop(p, None)
+            else:
+                self.bids[p] = q
+        for p, q in asks:
+            p, q = float(p), float(q)
+            if q == 0:
+                self.asks.pop(p, None)
+            else:
+                self.asks[p] = q
+        self.last_update_id = u
+        return True
+
+    def top(self, n=20):
+        bids = sorted(self.bids.items(), reverse=True)[:n]
+        asks = sorted(self.asks.items())[:n]
+        return {"bids": bids, "asks": asks}
+
+
+class StreamService:
+    def __init__(self, symbols=None, book_symbol="BTCUSDT",
+                 protection_interval=10, analysis_interval=300,
+                 rest_interval=15, ws_fail_threshold=5, stale_after=45,
+                 on_protection=None, on_analysis=None,
+                 ws_factory=None, rest_fetch=None, snapshot_fetch=None):
+        self.symbols = [s.lower() for s in (symbols or config.CRYPTO_SYMBOLS)]
+        self.book_symbol = book_symbol
+        self.protection_interval = protection_interval
+        self.analysis_interval = analysis_interval
+        self.rest_interval = rest_interval
+        self.ws_fail_threshold = ws_fail_threshold
+        self.stale_after = stale_after
+        self.on_protection = on_protection
+        self.on_analysis = on_analysis
+        self.ws_factory = ws_factory  # testowalne wstrzykiwanie
+        self.rest_fetch = rest_fetch or self._rest_prices
+        self.snapshot_fetch = snapshot_fetch or self._rest_snapshot
+        # stan
+        self.prices = {}
+        self.book = BookSync()
+        self.mode = "init"  # ws | rest
+        self.messages = 0
+        self.reconnects = 0
+        self.ws_failures = 0
+        self.validation_errors = 0
+        self.latencies = []
+        self.last_msg_ts = 0.0
+        self.started_at = time.time()
+        self._stop = threading.Event()
+        self._ws = None
+        self._last_protection = self.started_at
+        self._last_analysis = self.started_at
+        self._last_ws_retry = 0.0
+
+    # ------------------------------------------------------------ źródła
+    def _rest_prices(self):
+        import market_data
+        out = {}
+        t0 = time.time()
+        for sym in self.symbols:
+            try:
+                out[sym.upper()] = market_data.fetch_ticker_price(sym.upper())
+            except Exception as e:
+                log.warning("REST price %s: %s", sym, e)
+        self._note_latency((time.time() - t0) * 1000 / max(1, len(out)))
+        return out
+
+    def _rest_snapshot(self):
+        r = requests.get(f"{config.BINANCE_BASE}/api/v3/depth",
+                         params={"symbol": self.book_symbol, "limit": 1000},
+                         headers=config.HTTP_HEADERS, timeout=config.REQUEST_TIMEOUT)
+        r.raise_for_status()
+        return r.json()
+
+    def _note_latency(self, ms):
+        self.latencies.append(ms)
+        self.latencies = self.latencies[-100:]
+
+    # ------------------------------------------------------------ WS
+    def _ws_url(self):
+        streams = [f"{s}@miniTicker" for s in self.symbols]
+        streams.append(f"{self.book_symbol.lower()}@depth@100ms")
+        return f"{WS_BASE}?streams={'/'.join(streams)}"
+
+    def _connect_ws(self):
+        if self.ws_factory:
+            return self.ws_factory(self._ws_url())
+        import websocket
+        ws = websocket.create_connection(self._ws_url(), timeout=15)
+        ws.settimeout(30)
+        return ws
+
+    def _handle_ws_message(self, raw):
+        try:
+            msg = json.loads(raw)
+            data = msg.get("data", msg)
+            stream = msg.get("stream", "")
+            if stream.endswith("@depth@100ms") or data.get("e") == "depthUpdate":
+                ok = self.book.apply_diff(data["U"], data["u"],
+                                          data.get("b", []), data.get("a", []))
+                if not ok:
+                    log.warning("luka sekwencji depth — resync książki")
+                    self.book.reset(self.snapshot_fetch())
+            elif "c" in data and "s" in data:  # miniTicker
+                price = float(data["c"])
+                if price <= 0:
+                    raise ValueError("cena <= 0")
+                self.prices[data["s"]] = price
+                if "E" in data:  # opóźnienie: czas zdarzenia vs teraz
+                    self._note_latency(max(0.0, time.time() * 1000 - float(data["E"])))
+            self.messages += 1
+            self.last_msg_ts = time.time()
+            return True
+        except Exception as e:
+            self.validation_errors += 1
+            log.warning("nieprawidłowa wiadomość WS: %s", e)
+            return False
+
+    def _run_ws_once(self):
+        self._ws = self._connect_ws()
+        try:
+            self.book.reset(self.snapshot_fetch())
+        except Exception as e:
+            log.warning("snapshot książki niedostępny: %s", e)
+        self.mode = "ws"
+        self.ws_failures = 0
+        while not self._stop.is_set():
+            raw = self._ws.recv()
+            if raw:
+                self._handle_ws_message(raw)
+            self._tick_callbacks()
+
+    # ------------------------------------------------------------ pętla
+    def _tick_callbacks(self):
+        now = time.time()
+        if self.on_protection and now - self._last_protection >= self.protection_interval:
+            self._last_protection = now
+            try:
+                self.on_protection(dict(self.prices))
+            except Exception as e:
+                log.warning("callback ochrony: %s", e)
+        if self.on_analysis and now - self._last_analysis >= self.analysis_interval:
+            self._last_analysis = now
+            try:
+                self.on_analysis(dict(self.prices))
+            except Exception as e:
+                log.warning("callback analizy: %s", e)
+
+    def _run_rest_poll(self):
+        self.mode = "rest"
+        prices = self.rest_fetch()
+        for sym, p in prices.items():
+            if p and float(p) > 0:
+                self.prices[sym] = float(p)
+                self.messages += 1
+            else:
+                self.validation_errors += 1
+        self.last_msg_ts = time.time()
+        self._tick_callbacks()
+
+    def _watchdog(self):
+        while not self._stop.is_set():
+            if (self.mode == "ws" and self.last_msg_ts
+                    and time.time() - self.last_msg_ts > self.stale_after):
+                log.warning("watchdog: zastój strumienia WS — wymuszam reconnect")
+                try:
+                    if self._ws:
+                        self._ws.close()
+                except Exception:
+                    pass
+            self._write_heartbeat()
+            self._stop.wait(5)
+
+    def _write_heartbeat(self):
+        os.makedirs(config.LOGS_DIR, exist_ok=True)
+        hb = {"ts": int(time.time()), "mode": self.mode,
+              "uptime_sec": int(time.time() - self.started_at),
+              "messages": self.messages, "reconnects": self.reconnects,
+              "ws_failures": self.ws_failures,
+              "validation_errors": self.validation_errors,
+              "book_gaps": self.book.gaps,
+              "avg_latency_ms": round(sum(self.latencies) / len(self.latencies), 1)
+              if self.latencies else None,
+              "last_msg_age_sec": round(time.time() - self.last_msg_ts, 1)
+              if self.last_msg_ts else None,
+              "prices": self.prices}
+        tmp = f"{HEARTBEAT_PATH}.{os.getpid()}.{threading.get_ident()}.tmp"
+        try:
+            with open(tmp, "w") as fh:
+                json.dump(hb, fh)
+            os.replace(tmp, HEARTBEAT_PATH)
+        except OSError:
+            pass  # równoległy zapis heartbeat nie jest krytyczny
+
+    def run(self, max_seconds=None):
+        """Główna pętla usługi. max_seconds tylko dla testów."""
+        os.makedirs(config.LOGS_DIR, exist_ok=True)
+        with open(PID_PATH, "w") as fh:
+            fh.write(str(os.getpid()))
+        wd = threading.Thread(target=self._watchdog, daemon=True)
+        wd.start()
+        deadline = time.time() + max_seconds if max_seconds else None
+        backoff = 1.0
+        try:
+            while not self._stop.is_set():
+                if deadline and time.time() > deadline:
+                    break
+                if self.ws_failures < self.ws_fail_threshold:
+                    try:
+                        self._run_ws_once()
+                        backoff = 1.0
+                    except Exception as e:
+                        self.ws_failures += 1
+                        self.reconnects += 1
+                        log.warning("WS niedostępny (%s) — próba %d/%d, backoff %.0fs",
+                                    e, self.ws_failures, self.ws_fail_threshold, backoff)
+                        self._stop.wait(backoff)
+                        backoff = min(60.0, backoff * 2)
+                else:
+                    # tryb REST-fallback; co 5 min próba powrotu do WS
+                    if self._last_ws_retry == 0.0:
+                        self._last_ws_retry = time.time()
+                    if time.time() - self._last_ws_retry > 300:
+                        self._last_ws_retry = time.time()
+                        self.ws_failures = 0  # jedna próba WS w kolejnej iteracji
+                        continue
+                    try:
+                        self._run_rest_poll()
+                    except Exception as e:
+                        log.warning("REST fallback: %s", e)
+                    self._stop.wait(self.rest_interval)
+        finally:
+            self._write_heartbeat()
+            try:
+                os.remove(PID_PATH)
+            except OSError:
+                pass
+
+    def stop(self):
+        self._stop.set()
+        try:
+            if self._ws:
+                self._ws.close()
+        except Exception:
+            pass
 
 
 def probe(symbols=("btcusdt@miniTicker",), max_messages=3, timeout=20):
-    """Łączy się ze strumieniem Binance i odbiera max_messages komunikatów.
-    Zwraca listę odebranych komunikatów (dowód działania WS)."""
+    """Zachowane dla zgodności: jednorazowy test strumienia WS."""
+    import websocket
     stream = "/".join(s.lower() for s in symbols)
-    ws = websocket.create_connection(f"{WS_BASE}/{stream}", timeout=timeout)
+    ws = websocket.create_connection(
+        f"wss://stream.binance.com:9443/ws/{stream}", timeout=timeout)
     msgs = []
     try:
         for _ in range(max_messages):
-            raw = ws.recv()
-            msgs.append(json.loads(raw))
+            msgs.append(json.loads(ws.recv()))
     finally:
         ws.close()
     return msgs
 
 
+def main():
+    logging.basicConfig(level=logging.INFO,
+                        format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    svc = StreamService()
+    signal.signal(signal.SIGTERM, lambda *_: svc.stop())
+    signal.signal(signal.SIGINT, lambda *_: svc.stop())
+    svc.run()
+
+
 if __name__ == "__main__":
-    got = probe()
-    for m in got:
-        print(f"WS {m.get('s')}: close={m.get('c')} vol={m.get('v')}")
-    print(f"Odebrano {len(got)} komunikatów WebSocket z Binance.")
+    main()

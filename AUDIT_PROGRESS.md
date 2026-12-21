@@ -19,7 +19,7 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 ## Etapy
 - [x] Etap 1 — księgowość: idempotencja, Decimal, equity bez fallbacku, reconcile, budżet+prowizja
 - [x] Etap 2 — silnik order book (execution_engine.py)
-- [ ] Etap 3 — streaming 24/7 (ws_stream.py przebudowa)
+- [x] Etap 3 — streaming 24/7 (ws_stream.py przebudowa)
 - [ ] Etap 4 — ochrona zysków A–H równolegle + nowe mechanizmy + backtest wariantów
 - [ ] Etap 5 — copy trading (Hyperliquid, EDGAR 13F/Form 4)
 - [ ] Etap 6 — whale tracking (mempool.space, ETH RPC, stablecoin flows)
@@ -33,6 +33,22 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [ ] Weryfikacja końcowa z GitHuba do pustego katalogu
 
 ## Log
+### Etap 3 — STREAMING 24/7 (2026-12-20) ✅
+- ws_stream.py przebudowany na usługę ciągłą: reconnect z backoffem, heartbeat
+  (ping + znacznik ostatniej wiadomości), BookSync (snapshot+delty, wykrywanie
+  luk U/u, resync), walidacja danych, fallback REST po 5 nieudanych próbach WS
+  z próbą powrotu co 5 min, watchdog wymuszający reconnect przy zastoju,
+  monitoring opóźnień, plik heartbeat logs/stream_heartbeat.json, osobne
+  interwały ochrony (10 s) i analizy (300 s), obsługa sygnałów, plik PID.
+- run_stream.py: wiring ochrony (trailing stopy + Capital Protection co 10 s
+  na cenach strumienia, niezależnie od cyklu godzinnego). stream.sh
+  (start/stop/status), deploy/karol-quant-stream.service (unit gotowy;
+  w tej VM brak user bus — realny start: stream.sh + cron @reboot).
+- TESTY: tests/test_stage3_stream.py — 8/8. Smoke na żywo (25 s): WS odrzucony
+  (Binance geo/proxy — komunikat 'restricted location'), usługa przeszła
+  w tryb REST: 12 wiadomości, prawdziwe ceny BTC/ETH, latency ~286 ms,
+  heartbeat mode='rest' — raportowane uczciwie.
+
 ### Etap 2 — SILNIK ORDER BOOK (2026-12-20) ✅
 - execution_engine.py: fetch_book dla Binance/Kraken/Coinbase (publiczne API,
   zweryfikowane na żywo dla 3 giełd), plan_fills chodzi po poziomach książki
