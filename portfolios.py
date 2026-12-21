@@ -82,10 +82,17 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
     if limits["close_all"]:
         for p in broker.positions(pid):
             if prices.get(p["symbol"]):
-                broker.execute(pid, p["symbol"], "SELL", price=prices[p["symbol"]],
-                               decision_id=db.new_decision_id(),
-                               reason="loss_limit_close_all")
-                ops.append({"op": "loss_limit_close_all", "symbol": p["symbol"]})
+                fills = broker.execute(pid, p["symbol"], "SELL",
+                                       price=prices[p["symbol"]],
+                                       decision_id=db.new_decision_id(),
+                                       reason="loss_limit_close_all")
+                # audyt v3 (P0-1): op tylko po faktycznych fillach;
+                # częściowa realizacja zgłaszana jako partial
+                if fills:
+                    remaining = broker.get_position(pid, p["symbol"])
+                    ops.append({"op": "loss_limit_close_all",
+                                "symbol": p["symbol"],
+                                "partial": bool(remaining)})
         broker.snapshot_equity(pid, prices)
         conn.commit()
         return ops

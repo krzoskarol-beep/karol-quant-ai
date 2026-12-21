@@ -123,7 +123,9 @@ def plan_fills(book, side, notional=None, qty=None, exchange="binance"):
     timestamp z przyszłości lub starszy niż TTL) => ValueError; planowanie
     na śmieciach jest gorsze niż brak planu (broker odrzuca wtedy zlecenie).
     """
-    st = data_quality.validate_book(book)
+    # Audyt v3 (P0-3): timestamp jest OBOWIĄZKOWY — książka z ts=0 albo
+    # bez ts nie przechodzi już jako ok_no_timestamp.
+    st = data_quality.validate_book(book, require_timestamp=True)
     if not st.ok:
         raise ValueError(f"plan_fills: książka odrzucona: {st.reason}")
     fee_rate = D(str(config.EXCHANGE_FEES.get(exchange, config.FEE_RATE)))

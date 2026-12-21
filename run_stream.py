@@ -43,11 +43,23 @@ def main():
                 prot = protection.update(conn, pid, val["equity"],
                                          pf["initial_capital"], variant="C", ctx={})
                 if prot["triggered"]:
-                    log.warning("CAPITAL PROTECTION trigger %s — zamykam pozycje", pid)
+                    # audyt v3 (P0-1): zamknięcie zgłaszane tylko po
+                    # faktycznych fillach i zniknięciu pozycji
                     for pos in broker.positions(pid):
-                        broker.execute(pid, pos["symbol"], "SELL",
-                                       price=prices.get(pos["symbol"]),
-                                       reason="capital_protection_stream")
+                        fills = broker.execute(
+                            pid, pos["symbol"], "SELL",
+                            price=prices.get(pos["symbol"]),
+                            reason="capital_protection_stream")
+                        if fills and not broker.get_position(pid, pos["symbol"]):
+                            log.warning("CAPITAL PROTECTION %s: zamknięto %s",
+                                        pid, pos["symbol"])
+                        elif fills:
+                            log.warning("CAPITAL PROTECTION %s: %s zamknięte "
+                                        "CZĘŚCIOWO — reszta pozycji zostaje",
+                                        pid, pos["symbol"])
+                        else:
+                            log.warning("CAPITAL PROTECTION %s: NIE zamknięto "
+                                        "%s (brak filli)", pid, pos["symbol"])
 
     def on_analysis(prices):
         log.info("stream analysis tick: %d cen, tryb=%s", len(prices), svc.mode)

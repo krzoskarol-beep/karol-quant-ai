@@ -6,13 +6,16 @@ import db
 import execution_engine as ee
 from money import D
 
-BOOK = {"bids": [(99.0, 1.0), (98.0, 2.0), (97.0, 5.0)],
-        "asks": [(100.0, 1.0), (101.0, 2.0), (102.0, 5.0)],
-        "ts": 0, "exchange": "binance", "symbol": "BTCUSDT"}
+def _book():
+    # audyt v3 (P0-3): plan_fills wymaga świeżego timestampu książki
+    import time
+    return {"bids": [(99.0, 1.0), (98.0, 2.0), (97.0, 5.0)],
+            "asks": [(100.0, 1.0), (101.0, 2.0), (102.0, 5.0)],
+            "ts": int(time.time()), "exchange": "binance", "symbol": "BTCUSDT"}
 
 
 def test_buy_walks_asks_vwap():
-    plan = ee.plan_fills(BOOK, "BUY", notional=250, exchange="binance")
+    plan = ee.plan_fills(_book(), "BUY", notional=250, exchange="binance")
     # budżet 250 z prowizją 0,1%: poziom 100 (1.0) + reszta po 101
     assert plan["status"] in ("FILLED", "PARTIAL")
     assert len(plan["fills"]) == 2
@@ -25,7 +28,7 @@ def test_buy_walks_asks_vwap():
 
 
 def test_sell_walks_bids():
-    plan = ee.plan_fills(BOOK, "SELL", qty=2.0, exchange="binance")
+    plan = ee.plan_fills(_book(), "SELL", qty=2.0, exchange="binance")
     assert plan["status"] == "FILLED"
     assert len(plan["fills"]) == 2  # 1.0 po 99 + 1.0 po 98
     assert plan["fills"][0]["price"] == 99.0
@@ -33,7 +36,7 @@ def test_sell_walks_bids():
 
 
 def test_partial_when_book_thin():
-    plan = ee.plan_fills(BOOK, "SELL", qty=100.0, exchange="binance")
+    plan = ee.plan_fills(_book(), "SELL", qty=100.0, exchange="binance")
     assert plan["status"] == "PARTIAL"
     assert plan["unfilled_qty"] == pytest.approx(100.0 - 8.0)  # cała głębokość = 8
 
@@ -44,37 +47,38 @@ def test_zero_liquidity_rejected():
     # planu. Na poziomie brokera wyjątek silnika = odrzucenie zlecenia
     # (scenariusz end-to-end: test_stage12_scenarios.test_zero_liquidity_rejected).
     import pytest
-    empty = {"bids": [], "asks": [], "ts": 0, "exchange": "binance", "symbol": "X"}
+    import time
+    empty = {"bids": [], "asks": [], "ts": int(time.time()), "exchange": "binance", "symbol": "X"}
     with pytest.raises(ValueError):
         ee.plan_fills(empty, "BUY", notional=1000, exchange="binance")
 
 
 def test_fees_per_exchange():
     for exch, rate in (("binance", "0.001"), ("kraken", "0.004"), ("coinbase", "0.006")):
-        plan = ee.plan_fills(BOOK, "BUY", qty=1.0, exchange=exch)
+        plan = ee.plan_fills(_book(), "BUY", qty=1.0, exchange=exch)
         fl = plan["fills"][0]
         assert abs(D(fl["fee"]) - D(fl["gross"]) * D(rate)) < D("0.01"), exch
 
 
 def test_spread_and_depth_stats():
-    st = ee.book_stats(BOOK)
+    st = ee.book_stats(_book())
     assert st["best_bid"] == 99.0 and st["best_ask"] == 100.0
     assert st["spread_pct"] == pytest.approx(1.0 / 99.5 * 100, rel=0.01)
 
 
 def test_min_order_rejected():
-    plan = ee.plan_fills(BOOK, "BUY", notional=5, exchange="binance")  # min 10 USD
+    plan = ee.plan_fills(_book(), "BUY", notional=5, exchange="binance")  # min 10 USD
     assert plan["fills"] == []
 
 
 def test_latency_model_present():
-    plan = ee.plan_fills(BOOK, "BUY", qty=0.5, exchange="kraken")
+    plan = ee.plan_fills(_book(), "BUY", qty=0.5, exchange="kraken")
     assert plan["latency_ms"] == 150
 
 
 def test_broker_uses_orderbook_model(conn, broker, pf):
     fills = broker.execute(pf, "BTCUSDT", "BUY", notional=250, price=100,
-                           decision_id=db.new_decision_id(), book=BOOK)
+                           decision_id=db.new_decision_id(), book=_book())
     assert fills and len(fills) == 2  # poziomy książki, NIE równe chunki
     model = conn.execute("SELECT execution_model, status FROM orders WHERE portfolio_id=?",
                          (pf,)).fetchone()
@@ -82,7 +86,9 @@ def test_broker_uses_orderbook_model(conn, broker, pf):
     assert auditor.reconcile(conn, pf)["ok"]
 
 
-def test_broker_fallback_legacy_marked(conn, broker, pf):
+def test_broker_fallback_legacy_marked(conn_legacy, broker_legacy, pf_legacy):
+    broker, pf = broker_legacy, pf_legacy
+    conn = conn_legacy
     fills = broker.execute(pf, "BTCUSDT", "BUY", notional=250, price=100,
                            decision_id=db.new_decision_id(), book=None)
     assert fills
@@ -96,7 +102,7 @@ def test_broker_partial_sell_keeps_remainder(conn, broker, pf):
                    decision_id=db.new_decision_id())
     pos = broker.get_position(pf, "BTCUSDT")
     fills = broker.execute(pf, "BTCUSDT", "SELL", qty=pos["qty"], price=99,
-                           decision_id=db.new_decision_id(), book=BOOK)
+                           decision_id=db.new_decision_id(), book=_book())
     assert fills  # książka ma tylko 8 jednostek po stronie bid
     left = broker.get_position(pf, "BTCUSDT")
     assert left is not None and left["qty"] > 0  # reszta pozycji zostaje (partial)

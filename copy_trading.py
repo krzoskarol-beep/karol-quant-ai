@@ -107,9 +107,12 @@ def fetch_hyperliquid_positions(address, timeout=30):
     data = r.json()  # nieparsowalny JSON -> wyjątek (błąd, NIE zero pozycji)
     if not isinstance(data, dict):
         raise ValueError("hyperliquid: odpowiedź clearinghouseState nie jest obiektem")
-    # Brak klucza assetPositions przy poprawnym JSON = potwierdzone zero
-    # pozycji (OK). Obecny, ale uszkodzony klucz = błąd odpowiedzi.
-    asset_positions = data.get("assetPositions", [])
+    # Audyt v3 (P0-4): BRAK klucza assetPositions = odpowiedź niewiarygodna
+    # (ValueError -> snapshot ERROR, NIE zamknięcie pozycji). Dopiero
+    # jawne {'assetPositions': []} jest potwierdzonym zerem pozycji.
+    if "assetPositions" not in data:
+        raise ValueError("hyperliquid: odpowiedź bez klucza assetPositions")
+    asset_positions = data["assetPositions"]
     if not isinstance(asset_positions, list):
         raise ValueError("hyperliquid: assetPositions nie jest listą")
     out = []

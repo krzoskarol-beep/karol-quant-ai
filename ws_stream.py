@@ -46,11 +46,13 @@ class BookSync:
         self.asks = {}
         self.last_update_id = None
         self.gaps = 0
+        self.last_update_ts = 0  # audyt v3 (P0-1): czas ostatniej aktualizacji
 
     def reset(self, snapshot):
         self.bids = {float(p): float(q) for p, q in snapshot["bids"]}
         self.asks = {float(p): float(q) for p, q in snapshot["asks"]}
         self.last_update_id = snapshot["lastUpdateId"]
+        self.last_update_ts = int(time.time())
         return True
 
     def apply_diff(self, U, u, bids, asks):
@@ -75,12 +77,15 @@ class BookSync:
             else:
                 self.asks[p] = q
         self.last_update_id = u
+        self.last_update_ts = int(time.time())
         return True
 
     def top(self, n=20):
         bids = sorted(self.bids.items(), reverse=True)[:n]
         asks = sorted(self.asks.items())[:n]
-        return {"bids": bids, "asks": asks}
+        # audyt v3 (P0-1): ts ostatniej aktualizacji — książka z top()
+        # przechodzi walidację świeżości w execution_engine.plan_fills
+        return {"bids": bids, "asks": asks, "ts": self.last_update_ts}
 
 
 class StreamService:

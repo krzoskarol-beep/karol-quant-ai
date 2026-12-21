@@ -28,6 +28,65 @@ import strategies
 from broker import PaperBroker
 
 
+def close_all_for_protection(broker, pid, prices, reason="capital_protection"):
+    """Zamyka wszystkie pozycje portfela na Capital Protection (audyt v3,
+    P0-1): zamknięcie jest zgłaszane TYLKO po faktycznych fillach i
+    faktycznym zniknięciu/zmniejszeniu pozycji. Zwraca:
+    'closed' (wszystkie pozycje zamknięte), 'partial' (coś zamknięto, ale
+    reszta pozycji zostaje), 'failed' (żaden fill), 'no_positions'."""
+    positions = broker.positions(pid)
+    if not positions:
+        return "no_positions"
+    closed_any = False
+    all_closed = True
+    for pos in positions:
+        before = pos["qty"]
+        fills = broker.execute(pid, pos["symbol"], "SELL",
+                               price=prices.get(pos["symbol"]), reason=reason)
+        after_pos = broker.get_position(pid, pos["symbol"])
+        after = after_pos["qty"] if after_pos else 0.0
+        if fills and after < before:
+            closed_any = True
+            if after > 0:
+                all_closed = False
+        else:
+            all_closed = False
+    if all_closed:
+        return "closed"
+    return "partial" if closed_any else "failed"
+
+
+# --- Audyt v3 (P10): równoległe pobieranie kontekstu per symbol ---------
+# Osobne funkcje pomocnicze (izolowany diff): pobieranie sieciowe
+# (depth/funding/książka) leci równolegle <=8 wątków, executor.map
+# zachowuje kolejność symboli, a błędy są izolowane per symbol
+# (depth -> {}, książka -> None), dokładnie jak w wersji sekwencyjnej.
+def _fetch_symbol_context(sym):
+    import execution_engine
+    try:
+        depth = market_data.fetch_depth(sym)
+    except Exception:
+        depth = {}
+    foi = market_data.fetch_funding_oi(sym)
+    book = None
+    try:
+        book = execution_engine.fetch_book(
+            config.DEFAULT_EXECUTION_EXCHANGE, sym, limit=50)
+    except Exception as e:
+        print(f"order book {sym} niedostępny: {e} "
+              f"(tryb {config.EXECUTION_MODE}: brak wykonania bez książki)")
+    return sym, {"depth": depth, "book": book,
+                 "funding_rate": foi["funding_rate"], "funding": foi}
+
+
+def fetch_all_contexts(symbols=None):
+    from concurrent.futures import ThreadPoolExecutor
+    symbols = list(symbols or config.CRYPTO_SYMBOLS)
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        pairs = list(ex.map(_fetch_symbol_context, symbols))
+    return {sym: ctx for sym, ctx in pairs}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-news", action="store_true")
@@ -55,25 +114,10 @@ def main():
     prices = market_data.latest_prices(conn)
     stable = market_data.fetch_stablecoin_share()
 
-    # 2) KONTEKST per symbol: depth, funding, sentyment, model ML, książka zleceń
-    import execution_engine
-    context = {}
-    depths = {}
-    for sym in config.CRYPTO_SYMBOLS:
-        try:
-            depths[sym] = market_data.fetch_depth(sym)
-        except Exception:
-            depths[sym] = {}
-        foi = market_data.fetch_funding_oi(sym)
-        book = None
-        try:
-            book = execution_engine.fetch_book(
-                config.DEFAULT_EXECUTION_EXCHANGE, sym, limit=50)
-        except Exception as e:
-            print(f"order book {sym} niedostępny: {e} "
-                  f"(tryb {config.EXECUTION_MODE}: brak wykonania bez książki)")
-        context[sym] = {"depth": depths[sym], "book": book,
-                        "funding_rate": foi["funding_rate"], "funding": foi}
+    # 2) KONTEKST per symbol: depth, funding, sentyment, model ML, książka
+    # zleceń — pobieranie równoległe (Audyt v3 P10, fetch_all_contexts)
+    context = fetch_all_contexts()
+    depths = {sym: context[sym]["depth"] for sym in config.CRYPTO_SYMBOLS}
     news_stats = {"count": 0, "mean_sentiment": 0.0}
     if not args.skip_news:
         news_engine.fetch_feeds(conn, prices)
@@ -139,6 +183,24 @@ def main():
     except Exception as e:
         print(f"whale tracking błąd: {e}")
 
+    # 3d) POLITYCY (Audyt v3, P10): odświeżenie źródeł co >=6h (jak copy),
+    # flaga QUANT_POLITICIANS_ENABLED=0 wyłącza. Agregat point-in-time
+    # (tylko ujawnione transakcje) trafia do kontekstu jako kontekst MAKRO
+    # per ticker akcji — NIE jest sygnałem dla symboli krypto.
+    try:
+        import politicians
+        if politicians.ENABLED:
+            last_pol = conn.execute(
+                "SELECT MAX(ts) m FROM audit_log WHERE kind='politicians_refresh'"
+            ).fetchone()["m"]
+            if not last_pol or db.now() - last_pol > 6 * 3600:
+                pol_status = politicians.fetch_and_store(conn)
+                print(f"politicians refresh: ok={pol_status['ok']} "
+                      f"new={pol_status['stored_new']}")
+            context["politicians"] = politicians.aggregate_activity(conn)
+    except Exception as e:
+        print(f"politicians błąd: {e}")
+
     # 4) KONSENSUS AGENTÓW dla KAŻDEGO instrumentu (Etap 8) — głosy z decision_id
     # i uzasadnieniami w bazie; weto Risk Managera egzekwowane w brokerze.
     import broker as broker_mod
@@ -177,10 +239,14 @@ def main():
                      if "BTCUSDT" in market else 0.01,
                      "crash_score": crash_score})
             if prot["triggered"]:
-                for pos in broker.positions(pid):  # zamknięcie cyklu (rozdz. 25)
-                    broker.execute(pid, pos["symbol"], "SELL",
-                                   price=prices.get(pos["symbol"]), reason="capital_protection")
-                summary["protection_triggered"].append(pid)
+                # zamknięcie cyklu (rozdz. 25) — zgłaszane tylko po
+                # faktycznych fillach (audyt v3, P0-1); partial != closed
+                status = close_all_for_protection(broker, pid, prices)
+                if status == "closed":
+                    summary["protection_triggered"].append(pid)
+                elif status in ("partial", "failed"):
+                    summary.setdefault("protection_partial", []).append(
+                        {"portfolio": pid, "status": status})
                 continue
             allow = crash_actions["allow_buys"]
             ops = portfolios.run_portfolio_decisions(conn, broker, pid, market, context,
@@ -206,11 +272,12 @@ def main():
                 conn, "main_copy", eq_c, pf_c["initial_capital"], variant="C",
                 ctx={"crash_score": crash_score})
             if prot_c["triggered"]:
-                for pos in broker.positions("main_copy"):
-                    broker.execute("main_copy", pos["symbol"], "SELL",
-                                   price=prices.get(pos["symbol"]),
-                                   reason="capital_protection")
-                summary["protection_triggered"].append("main_copy")
+                status_c = close_all_for_protection(broker, "main_copy", prices)
+                if status_c == "closed":
+                    summary["protection_triggered"].append("main_copy")
+                elif status_c in ("partial", "failed"):
+                    summary.setdefault("protection_partial", []).append(
+                        {"portfolio": "main_copy", "status": status_c})
             else:
                 summary["copy_ops"] = copy_trading.run_copy_cycle(conn, broker, prices)
             broker.snapshot_equity("main_copy", prices)

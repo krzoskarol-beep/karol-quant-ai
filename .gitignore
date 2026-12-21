@@ -11,3 +11,6 @@ __pycache__/
 reports/
 logs/*.log
 *.joblib.tmp
+frontend/node_modules/
+frontend/dist/
+*.tsbuildinfo

@@ -124,7 +124,10 @@ def test_budget_includes_fee(conn, broker, pf):
     assert abs(debit - total) < D("0.02")
 
 
-def test_partial_fills_have_own_ids_one_order(conn, broker, pf):
+def test_partial_fills_have_own_ids_one_order(conn_legacy, broker_legacy, pf_legacy):
+    # audyt v3 (P9): równe chunki partial fills to model legacy — test
+    # używa jawnego fixture legacy (conn_legacy)
+    conn, broker, pf = conn_legacy, broker_legacy, pf_legacy
     fills = broker.execute(pf, "BTCUSDT", "BUY", notional=20000, price=50000,
                            decision_id=db.new_decision_id())
     assert len(fills) == config.PARTIAL_FILL_CHUNKS

@@ -14,10 +14,17 @@ import db
 import protection
 from conftest import make_portfolio
 
-BOOK_SELL = {"bids": [(100.0, 5.0), (99.0, 5.0)], "asks": [(101.0, 5.0)],
-             "ts": 0, "exchange": "binance", "symbol": "BTCUSDT"}
-BOOK_BUY = {"bids": [(100.0, 5.0)], "asks": [(101.0, 5.0), (102.0, 5.0)],
-            "ts": 0, "exchange": "binance", "symbol": "BTCUSDT"}
+def _book_sell():
+    # audyt v3 (P0-3): świeży timestamp książki
+    import time
+    return {"bids": [(100.0, 5.0), (99.0, 5.0)], "asks": [(101.0, 5.0)],
+            "ts": int(time.time()), "exchange": "binance", "symbol": "BTCUSDT"}
+
+
+def _book_buy():
+    import time
+    return {"bids": [(100.0, 5.0)], "asks": [(101.0, 5.0), (102.0, 5.0)],
+            "ts": int(time.time()), "exchange": "binance", "symbol": "BTCUSDT"}
 
 
 def _seed_position(conn, pid="test_pf", qty=1.0, avg=100.0):
@@ -38,7 +45,7 @@ def test_oversell_via_orderbook_rejected(conn, broker, pf):
     cash_after_buy = _buy_one_btc(conn, broker)
     fills = broker.execute(pf, "BTCUSDT", "SELL", qty=2.0, price=100.0,
                            decision_id="DEC-OVERSELL", reason="test",
-                           book=BOOK_SELL)
+                           book=_book_sell())
     pos = broker.get_position(pf, "BTCUSDT")
     cash = broker.get_portfolio(pf)["cash"]
     sold = conn.execute(
@@ -52,7 +59,7 @@ def test_oversell_via_orderbook_rejected(conn, broker, pf):
 
 def test_sell_without_position_via_book_rejected(conn, broker, pf):
     fills = broker.execute(pf, "BTCUSDT", "SELL", qty=1.0, price=100.0,
-                           decision_id="DEC-NOPOS", reason="test", book=BOOK_SELL)
+                           decision_id="DEC-NOPOS", reason="test", book=_book_sell())
     assert not fills
     assert broker.get_portfolio(pf)["cash"] == 100000.0
 
@@ -69,7 +76,7 @@ def test_concurrent_sells_never_oversell(conn, pf):
         try:
             results[tag] = b.execute(pf, "BTCUSDT", "SELL", price=100.0,
                                      decision_id=f"DEC-CONC-{tag}",
-                                     reason="conc", book=BOOK_SELL)
+                                     reason="conc", book=_book_sell())
         except Exception as e:  # błąd bazy = dopuszczalny wynik wyścigu, nie oversell
             results[tag] = f"err:{e}"
         finally:
@@ -86,7 +93,8 @@ def test_concurrent_sells_never_oversell(conn, pf):
     assert pos is None or pos["qty"] >= -1e-9
 
 
-def test_oversell_legacy_path_clamped(conn, broker, pf):
+def test_oversell_legacy_path_clamped(conn, broker, pf, monkeypatch):
+    monkeypatch.setattr(config, "EXECUTION_MODE", "legacy")  # audyt v3 (P9): test modelu legacy
     _buy_one_btc(conn, broker)
     fills = broker.execute(pf, "BTCUSDT", "SELL", qty=5.0, price=100.0,
                            decision_id="DEC-OVER-LEG", reason="test")

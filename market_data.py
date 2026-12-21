@@ -86,23 +86,43 @@ def load_candles(conn, symbol, interval=config.CANDLE_INTERVAL, limit=config.CAN
     return df
 
 
-def refresh_crypto(conn, symbols=None, interval=config.CANDLE_INTERVAL):
-    """Jedno pobranie per symbol; wynik trafia do cache i jest współdzielony."""
-    symbols = symbols or config.CRYPTO_SYMBOLS
-    out = {}
-    for sym in symbols:
+MAX_FETCH_WORKERS = 8  # Audyt v3 (P10): limit równoległości pobrań sieciowych
+
+
+def _fetch_crypto_one(args):
+    """Pobranie świec JEDNEGO symbolu (bez zapisu do bazy — zapis robi
+    wątek główny sekwencyjnie). Zwraca (symbol, df|None, source|None)."""
+    sym, interval = args
+    try:
+        return sym, fetch_binance_klines(sym, interval), "binance"
+    except Exception as e:  # przełączenie źródła (rozdz. 35)
+        _stats["errors"].append(f"{sym}: binance {e}")
         try:
-            df = fetch_binance_klines(sym, interval)
-            src = "binance"
-        except Exception as e:  # przełączenie źródła (rozdz. 35)
-            _stats["errors"].append(f"{sym}: binance {e}")
-            try:
-                df = fetch_coingecko_klines(sym)
-                src = "coingecko-fallback"
-            except Exception as e2:
-                _stats["errors"].append(f"{sym}: coingecko {e2}")
-                out[sym] = load_candles(conn, sym, interval)
-                continue
+            return sym, fetch_coingecko_klines(sym), "coingecko-fallback"
+        except Exception as e2:
+            _stats["errors"].append(f"{sym}: coingecko {e2}")
+            return sym, None, None
+
+
+def refresh_crypto(conn, symbols=None, interval=config.CANDLE_INTERVAL):
+    """Jedno pobranie per symbol; wynik trafia do cache i jest współdzielony.
+
+    Audyt v3 (P10, rekomendacja PERFORMANCE_REPORT nr 1): pobieranie
+    sieciowe RÓWNOLEGŁE per symbol (ThreadPoolExecutor, <=8 wątków);
+    executor.map zachowuje kolejność symboli wejściowych, a zapis do
+    SQLite odbywa się sekwencyjnie w wątku głównym w tej samej kolejności
+    co wersja sekwencyjna. Błąd jednego symbolu nie wywraca reszty —
+    jak dotąd: fallback do cache."""
+    from concurrent.futures import ThreadPoolExecutor
+    symbols = list(symbols or config.CRYPTO_SYMBOLS)
+    with ThreadPoolExecutor(max_workers=MAX_FETCH_WORKERS) as ex:
+        fetched = list(ex.map(_fetch_crypto_one,
+                              [(s, interval) for s in symbols]))
+    out = {}
+    for sym, df, src in fetched:
+        if df is None:
+            out[sym] = load_candles(conn, sym, interval)
+            continue
         store_candles(conn, sym, interval, df)
         out[sym] = df
         out[sym].attrs["source"] = src
@@ -165,16 +185,28 @@ def fetch_yahoo(ticker, range_="6mo", interval="1d"):
     return df
 
 
+def _fetch_macro_one(ticker):
+    try:
+        return ticker, fetch_yahoo(ticker)
+    except Exception as e:
+        _stats["errors"].append(f"yahoo {ticker}: {e}")
+        return ticker, None
+
+
 def refresh_macro(conn):
+    """Jak refresh_crypto: pobieranie równoległe (Audyt v3 P10),
+    zapis sekwencyjny, kolejność tickerów zachowana."""
+    from concurrent.futures import ThreadPoolExecutor
+    tickers = list(config.MACRO_TICKERS)
+    with ThreadPoolExecutor(max_workers=MAX_FETCH_WORKERS) as ex:
+        fetched = list(ex.map(_fetch_macro_one, tickers))
     out = {}
-    for ticker in config.MACRO_TICKERS:
-        try:
-            df = fetch_yahoo(ticker)
+    for ticker, df in fetched:
+        if df is None:
+            out[ticker] = load_candles(conn, ticker, "1d")
+        else:
             store_candles(conn, ticker, "1d", df)
             out[ticker] = df
-        except Exception as e:
-            _stats["errors"].append(f"yahoo {ticker}: {e}")
-            out[ticker] = load_candles(conn, ticker, "1d")
     return out
 
 

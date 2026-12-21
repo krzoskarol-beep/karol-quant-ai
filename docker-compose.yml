@@ -1,3 +1,5 @@
+# Uslugi: cycle (petla run_cycle), api (FastAPI + dashboard UI:
+# api.py serwuje zbudowany frontend z frontend/dist), stream (run_stream).
 # Karol Quant AI — uruchomienie jednym poleceniem: docker compose up -d --build
 # UWAGA: Docker niedostepny w VM budowania — plik zweryfikowany statycznie (YAML).
 services:

@@ -314,6 +314,24 @@ CREATE TABLE IF NOT EXISTS position_protection (
     PRIMARY KEY(portfolio_id, symbol)
 );
 """),
+    (6, "politician_trades", """
+CREATE TABLE IF NOT EXISTS politician_trades (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    politician TEXT NOT NULL,
+    chamber TEXT NOT NULL,          -- house | senate
+    ticker TEXT NOT NULL,           -- ticker AKCJI USA (nie symbol krypto)
+    type TEXT NOT NULL,             -- buy | sell | exchange | other
+    amount_range TEXT,              -- przedział z PTR, np. '$1,001 - $15,000'
+    transaction_date INTEGER NOT NULL,  -- epoch: data transakcji
+    disclosed_at INTEGER NOT NULL,      -- epoch: data PUBLIKACJI ujawnienia (point-in-time)
+    source TEXT NOT NULL,
+    fetched_at INTEGER NOT NULL,
+    UNIQUE(politician, chamber, ticker, type, amount_range,
+           transaction_date, disclosed_at)
+);
+CREATE INDEX IF NOT EXISTS idx_politician_disclosed
+    ON politician_trades(disclosed_at, ticker);
+"""),
 ]
 
 

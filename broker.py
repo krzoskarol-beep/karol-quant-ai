@@ -39,34 +39,67 @@ def set_veto_fn(fn):
     _veto_fn = fn
 
 
+_book_provider = None  # fn(exchange, symbol, ref_price) -> book|None (audyt v3, P0-1)
+
+
+def set_book_provider(fn):
+    """Rejestruje providera książki zleceń dla wykonań BEZ jawnej książki
+    (audyt v3, P0-1): copy trading, capital protection (cykl i stream),
+    trailing stop, loss-limit — żadna z tych ścieżek nie przekazuje book,
+    a w trybie orderbook brak książki = odrzucenie. Provider jest wołany
+    PRZED otwarciem transakcji (nie trzymamy BEGIN IMMEDIATE na czas sieci).
+    fn=None przywraca provider domyślny (execution_engine.fetch_book)."""
+    global _book_provider
+    _book_provider = fn
+
+
+def _default_book_provider(exchange, symbol, ref_price):
+    import execution_engine  # leniwy import (jak plan_fills w execute)
+    return execution_engine.fetch_book(exchange, symbol)
+
+
 def global_stop_active(conn):
     """GLOBAL EMERGENCY STOP (audyt v2, P0-4): stan trzymany w bazie
     (risk_state 'global_stop'), więc przetrwa restart procesu. Broker
     sprawdza go przy KAŻDYM wykonaniu — niezależnie od ścieżki wywołania
-    (strategie, copy trading, lab, stream, scheduler, zabezpieczenia)."""
+    (strategie, copy trading, lab, stream, scheduler, zabezpieczenia).
+
+    Audyt v3 (P0-6): FAIL-CLOSED. Brak wiersza = stop nieaktywny (False).
+    Wiersz istnieje, ale wartość jest uszkodzona (nie-JSON, nie-dict, brak
+    klucza 'active') albo odczyt z bazy rzuca wyjątek = traktujemy jak
+    AKTYWNY stop (True) — niepewny stan bezpieczeństwa nigdy nie otwiera
+    handlu."""
     try:
         row = conn.execute(
             "SELECT value FROM risk_state WHERE key='global_stop'").fetchone()
     except Exception:
-        return False
-    if not row or not row["value"]:
+        return True
+    if row is None:
         return False
     try:
-        return bool(json.loads(row["value"]).get("active"))
+        parsed = json.loads(row["value"])
     except Exception:
-        return False
+        return True
+    if not isinstance(parsed, dict) or "active" not in parsed:
+        return True
+    return bool(parsed["active"])
 
 
 def _cooldown_active(conn, pid, symbol):
     """Cooldown re-entry egzekwowany centralnie w brokerze (audyt v2, P0-5):
     po flash crash / zamknięciu pozycji żaden BUY nie przejdzie, dopóki
-    cooldown nie wygaśnie — także dla copy tradingu i streamu."""
+    cooldown nie wygaśnie — także dla copy tradingu i streamu.
+
+    Audyt v3 (P0-6): FAIL-CLOSED dla BUY (jedyna strona, dla której ta
+    funkcja jest wołana) — wyjątek odczytu = cooldown aktywny. Tabela
+    cooldowns jest zawsze tworzona przez db.init_db (migracja 3), więc
+    wyjątek oznacza realny problem z bazą, nie brak schematu."""
     try:
         row = conn.execute(
             "SELECT until_ts FROM cooldowns WHERE portfolio_id=? AND symbol=?",
             (pid, symbol)).fetchone()
     except Exception:
-        return False
+        return True
     return bool(row and row["until_ts"] > db.now())
 
 
@@ -200,6 +233,23 @@ class PaperBroker:
         idem = idempotency_key or make_idempotency_key(
             decision_id, pid, symbol, side, notional, qty)
         conn = self.conn
+        # Audyt v3 (P0-1): brak jawnej książki w trybie orderbook -> pobierz
+        # ŚWIEŻĄ książkę przez providera (zarejestrowanego albo domyślnego
+        # execution_engine.fetch_book). Robimy to PRZED BEGIN IMMEDIATE, by
+        # nie trzymać blokady zapisu bazy na czas pobierania. Brak książki
+        # od providera / wyjątek providera = odrzucenie wewnątrz transakcji
+        # (NIE fallback legacy). Idempotentne powtórki nie wołają providera.
+        provider_error = None
+        if book is None and config.EXECUTION_MODE != "legacy":
+            already = conn.execute(
+                "SELECT 1 FROM orders WHERE idempotency_key=?", (idem,)).fetchone()
+            if not already:
+                provider = _book_provider or _default_book_provider
+                try:
+                    book = provider(exchange, symbol, price)
+                except Exception as e:
+                    provider_error = f"{type(e).__name__}: {e}"
+                    book = None
         conn.execute("BEGIN IMMEDIATE")
         try:
             existing = conn.execute(
@@ -253,6 +303,40 @@ class PaperBroker:
                     qty = float(held_qty)
                 elif D(qty) > held_qty:
                     qty = float(held_qty)
+            if side == "BUY":
+                # Audyt v3 (P0-2): LIMIT EKSPOZYCJI egzekwowany centralnie,
+                # wewnątrz transakcji: wartość pozycji w symbolu po zakupie
+                # nie może przekroczyć max_position_pct * equity_ref.
+                # equity_ref = ostatnia KOMPLETNA wycena, a gdy jej brak —
+                # cash + wartosc pozycji po avg_price (jawny fallback
+                # wyceny odniesienia, nie ceny wykonania).
+                try:
+                    _rules = json.loads(pf["risk_rules"] or "{}")
+                    if not isinstance(_rules, dict):
+                        _rules = {}
+                except Exception:
+                    _rules = {}
+                _pct = _rules.get("max_position_pct")
+                if _pct is None:
+                    _pct = config.MAX_POSITION_PCT
+                _last_val = self._last_complete_valuation(pid)
+                if _last_val is not None:
+                    equity_ref = D(_last_val["equity"])
+                else:
+                    equity_ref = D(pf["cash"]) + sum(
+                        D(p["qty"]) * D(p["avg_price"]) for p in self.positions(pid))
+                _cur_pos = self.get_position(pid, symbol)
+                _cur_value = (D(_cur_pos["qty"]) * D(price)) if _cur_pos else D(0)
+                allowance = D(str(_pct)) * equity_ref - _cur_value
+                if allowance < D(str(config.MIN_ORDER_USD)):
+                    return reject(
+                        f"limit ekspozycji: dozwolone jeszcze "
+                        f"{q_money(allowance)} USD dla {symbol} "
+                        f"(limit {float(_pct):.0%} x equity {q_money(equity_ref)})")
+                if notional is not None and D(notional) > allowance:
+                    notional = float(q_money(allowance))
+                if qty is not None and D(qty) * D(price) > allowance:
+                    qty = float(q_qty(allowance / D(price)))
             plan = None
             model = "legacy"
             if book:
@@ -299,8 +383,13 @@ class PaperBroker:
                     return reject(f"execution_engine błąd: {e}")
             if plan is None:
                 if config.EXECUTION_MODE != "legacy":
-                    return reject("brak książki zleceń (tryb orderbook) — "
-                                  "model uproszczony niedozwolony")
+                    why = ("brak książki zleceń (tryb orderbook) — "
+                           "model uproszczony niedozwolony")
+                    if provider_error:
+                        why += f"; provider książki: {provider_error}"
+                    elif book is None:
+                        why += "; provider książki nie zwrócił książki"
+                    return reject(why)
                 plan = self._legacy_plan(pid, side, symbol, notional, qty, price,
                                          market_move_pct, volatility)
                 model = "legacy"

@@ -10,8 +10,11 @@ import random
 
 import auditor
 
-BOOK = {"bids": [(99.0, 10.0), (98.0, 10.0)], "asks": [(101.0, 10.0), (102.0, 10.0)],
-        "ts": 0, "exchange": "binance", "symbol": "BTCUSDT"}
+def _book():
+    # audyt v3 (P0-3): świeży timestamp książki
+    import time
+    return {"bids": [(99.0, 10.0), (98.0, 10.0)], "asks": [(101.0, 10.0), (102.0, 10.0)],
+            "ts": int(time.time()), "exchange": "binance", "symbol": "BTCUSDT"}
 
 
 def _run_sequence(conn, broker, pf, seed, totals):
@@ -27,7 +30,7 @@ def _run_sequence(conn, broker, pf, seed, totals):
         fills = broker.execute(
             pf, "BTCUSDT", side, qty=qty, notional=notional if side == "BUY" else None,
             price=price, decision_id=f"DEC-PROP-{seed}-{i}", reason="property",
-            book=BOOK if use_book else None)
+            book=_book() if use_book else None)
         for f in fills or []:
             if side == "BUY":
                 bought += f["qty"]

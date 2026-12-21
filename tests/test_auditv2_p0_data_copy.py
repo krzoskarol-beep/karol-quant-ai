@@ -294,9 +294,16 @@ class _Resp:
             raise ct.requests.HTTPError(f"HTTP {self.status_code}")
 
 
-def test_hl_positions_missing_asset_positions_means_zero(monkeypatch):
+def test_hl_positions_missing_asset_positions_is_error(monkeypatch):
+    # Audyt v3 (P0-4): brak klucza assetPositions = odpowiedź niewiarygodna
+    # (błąd snapshotu), NIE potwierdzone zero pozycji. Potwierdzone zero
+    # to wyłącznie jawne {'assetPositions': []}.
     monkeypatch.setattr(ct.requests, "post",
                         lambda *a, **k: _Resp({"marginSummary": {}}))
+    with pytest.raises(ValueError):
+        ct.fetch_hyperliquid_positions("0xA")
+    monkeypatch.setattr(ct.requests, "post",
+                        lambda *a, **k: _Resp({"assetPositions": []}))
     assert ct.fetch_hyperliquid_positions("0xA") == []
 
 
