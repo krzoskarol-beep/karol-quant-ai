@@ -13,7 +13,12 @@ from broker import PaperBroker
 
 
 @pytest.fixture()
-def conn(tmp_path):
+def conn(tmp_path, monkeypatch):
+    # Audyt v2 (P1-11): testy jednostkowe brokera świadomie używają jawnie
+    # wybranego trybu symulacji 'legacy'; testy trybu orderbook ustawiają
+    # tryb samodzielnie (tests/test_auditv2_p1_execution_mode.py).
+    import config
+    monkeypatch.setattr(config, "EXECUTION_MODE", "legacy")
     c = db.connect(str(tmp_path / "test_quant.db"))
     db.init_db(c)
     yield c

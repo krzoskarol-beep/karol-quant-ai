@@ -39,6 +39,37 @@ def set_veto_fn(fn):
     _veto_fn = fn
 
 
+def global_stop_active(conn):
+    """GLOBAL EMERGENCY STOP (audyt v2, P0-4): stan trzymany w bazie
+    (risk_state 'global_stop'), więc przetrwa restart procesu. Broker
+    sprawdza go przy KAŻDYM wykonaniu — niezależnie od ścieżki wywołania
+    (strategie, copy trading, lab, stream, scheduler, zabezpieczenia)."""
+    try:
+        row = conn.execute(
+            "SELECT value FROM risk_state WHERE key='global_stop'").fetchone()
+    except Exception:
+        return False
+    if not row or not row["value"]:
+        return False
+    try:
+        return bool(json.loads(row["value"]).get("active"))
+    except Exception:
+        return False
+
+
+def _cooldown_active(conn, pid, symbol):
+    """Cooldown re-entry egzekwowany centralnie w brokerze (audyt v2, P0-5):
+    po flash crash / zamknięciu pozycji żaden BUY nie przejdzie, dopóki
+    cooldown nie wygaśnie — także dla copy tradingu i streamu."""
+    try:
+        row = conn.execute(
+            "SELECT until_ts FROM cooldowns WHERE portfolio_id=? AND symbol=?",
+            (pid, symbol)).fetchone()
+    except Exception:
+        return False
+    return bool(row and row["until_ts"] > db.now())
+
+
 def slippage_rate(market_move_pct=0.0, volatility=0.0):
     """Poślizg bazowy + premia za gwałtowny ruch / zmienność (model legacy)."""
     return config.SLIPPAGE_RATE + min(0.01, abs(market_move_pct) * 0.05 + volatility * 0.1)
@@ -124,15 +155,20 @@ class PaperBroker:
         return float(D(invested) / D(val["equity"]))
 
     def snapshot_equity(self, pid, prices):
+        """Zapisuje wycenę. Audyt v2 (P0-3): snapshot do equity_snapshots
+        (seria ATH/drawdown) powstaje WYŁĄCZNIE z kompletnej wyceny.
+        Niekompletna jest zapisywana tylko w valuations z complete=0 —
+        nigdy jako świeży punkt serii kapitału."""
         val = self.equity(pid, prices)
-        exp = self.exposure(pid, prices)
-        self.conn.execute(
-            "INSERT OR REPLACE INTO equity_snapshots VALUES (?,?,?,?,?)",
-            (pid, db.now(), val["equity"], val["cash"], exp or 0.0))
         self.conn.execute(
             "INSERT OR REPLACE INTO valuations VALUES (?,?,?,?,?,?)",
             (pid, db.now(), val["equity"], val["cash"],
              1 if val["complete"] else 0, json.dumps(val["missing"])))
+        if val["complete"]:
+            exp = self.exposure(pid, prices)
+            self.conn.execute(
+                "INSERT OR REPLACE INTO equity_snapshots VALUES (?,?,?,?,?)",
+                (pid, db.now(), val["equity"], val["cash"], exp or 0.0))
         self.conn.commit()
         return val
 
@@ -189,17 +225,34 @@ class PaperBroker:
 
             if not pf or pf["status"] != "active":
                 return reject("portfel nieaktywny/brak")
+            # P0-4: GLOBAL EMERGENCY STOP — blokada w samym brokerze, dla
+            # każdej ścieżki i obu stron; stan z bazy (przetrwa restart).
+            if global_stop_active(conn):
+                return reject("GLOBAL_STOP aktywny — wykonania zablokowane")
             if price is None or D(price) <= 0:
                 return reject("brak ceny wykonania")
             if side == "BUY" and _veto_fn is not None:
                 vetoed, vreason = _veto_fn(conn, symbol)
                 if vetoed:
                     return reject(f"weto Risk Managera: {vreason}")
+            # P0-5: cooldown re-entry egzekwowany centralnie (BUY).
+            if side == "BUY" and _cooldown_active(conn, pid, symbol):
+                return reject("cooldown re-entry aktywny dla symbolu")
 
-            # --- plan filli: silnik order book albo model legacy
-            if side == "SELL" and qty is None:
-                pos0 = self.get_position(pid, symbol)
-                qty = pos0["qty"] if pos0 else None
+            # --- plan filli: silnik order book albo (jawnie wybrany) legacy
+            pos0 = self.get_position(pid, symbol) if side == "SELL" else None
+            if side == "SELL":
+                # P0-1 OVERSELL: twarda granica = posiadana ilość. Dotyczy
+                # każdej ścieżki wykonania (order book i legacy), także
+                # częściowych realizacji i zleceń równoległych (jesteśmy
+                # w BEGIN IMMEDIATE, więc stan pozycji jest aktualny).
+                if not pos0 or D(pos0["qty"]) <= 0:
+                    return reject("brak pozycji do sprzedaży")
+                held_qty = D(pos0["qty"])
+                if qty is None:
+                    qty = float(held_qty)
+                elif D(qty) > held_qty:
+                    qty = float(held_qty)
             plan = None
             model = "legacy"
             if book:
@@ -208,22 +261,46 @@ class PaperBroker:
                     plan = execution_engine.plan_fills(
                         book, side, notional=notional, qty=qty, exchange=exchange)
                     model = "orderbook"
-                    if side == "BUY" and plan and plan["fills"]:
-                        # książka nie zna naszej gotówki — przytnij fille do środków
-                        cash_avail = D(pf["cash"])
-                        kept, acc = [], D(0)
-                        for fl in plan["fills"]:
-                            cost = D(fl["gross"]) + D(fl["fee"])
-                            if acc + cost > cash_avail:
-                                break
-                            kept.append(fl)
-                            acc += cost
-                        if len(kept) < len(plan["fills"]):
-                            plan = {**plan, "fills": kept, "status": "PARTIAL"}
+                    if plan and plan["fills"]:
+                        if side == "BUY":
+                            # książka nie zna naszej gotówki — przytnij do środków
+                            cash_avail = D(pf["cash"])
+                            kept, acc = [], D(0)
+                            for fl in plan["fills"]:
+                                cost = D(fl["gross"]) + D(fl["fee"])
+                                if acc + cost > cash_avail:
+                                    break
+                                kept.append(fl)
+                                acc += cost
+                            if len(kept) < len(plan["fills"]):
+                                plan = {**plan, "fills": kept, "status": "PARTIAL"}
+                        else:
+                            # P0-1: obrona w głąb — plan SELL nigdy ponad stan
+                            kept, acc = [], D(0)
+                            for fl in plan["fills"]:
+                                if acc >= held_qty:
+                                    break
+                                take = min(D(fl["qty"]), held_qty - acc)
+                                if take < D(fl["qty"]):
+                                    fl = {**fl,
+                                          "qty": q_qty(take),
+                                          "gross": q_money(take * D(fl["price"])),
+                                          "fee": q_money(take * D(fl["price"])
+                                                         * D(str(config.EXCHANGE_FEES.get(
+                                                             exchange, config.FEE_RATE))))}
+                                kept.append(fl)
+                                acc += D(fl["qty"])
+                            if len(kept) != len(plan["fills"]) or acc < sum(
+                                    D(x["qty"]) for x in plan["fills"]):
+                                plan = {**plan, "fills": kept, "status": "PARTIAL"}
                 except Exception as e:
-                    log.warning("execution_engine niedostępny (%s) — fallback legacy", e)
-                    plan = None
+                    # P1-11: błąd silnika NIE przechodzi po cichu na model
+                    # uproszczony — zlecenie jest odrzucane.
+                    return reject(f"execution_engine błąd: {e}")
             if plan is None:
+                if config.EXECUTION_MODE != "legacy":
+                    return reject("brak książki zleceń (tryb orderbook) — "
+                                  "model uproszczony niedozwolony")
                 plan = self._legacy_plan(pid, side, symbol, notional, qty, price,
                                          market_move_pct, volatility)
                 model = "legacy"
@@ -342,6 +419,11 @@ class PaperBroker:
 
     def _apply_sell(self, pid, symbol, qty):
         pos = self.get_position(pid, symbol)
+        if not pos:
+            raise ValueError(f"sprzedaż bez pozycji: {pid}/{symbol}")
+        if D(qty) > D(pos["qty"]) + D("0.00000001"):
+            raise ValueError(
+                f"oversell zablokowany w _apply_sell: {qty} > {pos['qty']}")
         new_qty = D(pos["qty"]) - D(qty)
         if new_qty <= D("0.00000001"):
             self.conn.execute("DELETE FROM positions WHERE portfolio_id=? AND symbol=?",

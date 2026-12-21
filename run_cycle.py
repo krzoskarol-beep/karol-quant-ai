@@ -162,7 +162,14 @@ def main():
             if pid == "main_copy":
                 continue  # main_copy prowadzi run_copy_cycle (Etap 5), nie sygnały CPY
             pf = broker.get_portfolio(pid)
-            eq = broker.equity(pid, prices)["equity"]
+            val = broker.equity(pid, prices)
+            if not val["complete"]:
+                # P0-3: Capital Protection NIE działa na wycenie częściowej
+                print(f"pomijam Capital Protection {pid}: wycena niekompletna "
+                      f"(brak cen: {val['missing']})")
+                summary["main_ops"][pid] = []
+                continue
+            eq = val["equity"]
             prot = protection.update(
                 conn, pid, eq, pf["initial_capital"], variant="C",
                 ctx={"volatility": float(market["BTCUSDT"]["volatility"].iloc[-1] or 0)
@@ -189,7 +196,11 @@ def main():
     if not args.lab_only:
         try:
             pf_c = broker.get_portfolio("main_copy")
-            eq_c = broker.equity("main_copy", prices)["equity"]
+            val_c = broker.equity("main_copy", prices)
+            if not val_c["complete"]:
+                raise RuntimeError(
+                    f"wycena main_copy niekompletna (brak: {val_c['missing']})")
+            eq_c = val_c["equity"]
             prot_c = protection.update(
                 conn, "main_copy", eq_c, pf_c["initial_capital"], variant="C",
                 ctx={"crash_score": crash_score})

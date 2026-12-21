@@ -24,6 +24,14 @@ PARTIAL_FILL_CHUNKS = 3
 INCLUDE_FEE_IN_BUDGET = True   # budżet zakupu obejmuje prowizję (Etap 1 audytu)
 MIN_ORDER_USD = 10.0
 
+# --- Tryb wykonania (audyt v2, P1-11) ---
+# 'orderbook' = wymagana książka zleceń; brak książki albo błąd silnika =
+# odrzucenie zlecenia (NIE cichy fallback). 'legacy' = uproszczony model
+# formułowy dozwolony WYŁĄCZNIE jako jawnie wybrany tryb symulacji;
+# zlecenia wykonane w tym trybie są oznaczane execution_model='legacy'
+# w tabeli orders i w raportach.
+EXECUTION_MODE = os.environ.get("QUANT_EXECUTION_MODE", "orderbook")
+
 # --- Silnik wykonania order book (Etap 2 audytu) ---
 EXCHANGE_FEES = {"binance": 0.001, "kraken": 0.004, "coinbase": 0.006}
 EXCHANGE_MIN_ORDER_USD = {"binance": 10.0, "kraken": 10.0, "coinbase": 10.0}
