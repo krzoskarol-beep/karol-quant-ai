@@ -201,6 +201,19 @@ def main():
             summary["copy_ops"] = []
             print(f"copy cycle błąd: {e}")
 
+    # 5c) UNIVERSE (Etap 9): odświeżenie top100 par + akcji co >=12h
+    try:
+        import universe
+        last_uni = conn.execute(
+            "SELECT MAX(ts) m FROM audit_log WHERE kind='universe_refresh'").fetchone()["m"]
+        if not last_uni or db.now() - last_uni > config.UNIVERSE_REFRESH_SEC:
+            uni = universe.refresh_universe(conn)
+            eq = universe.refresh_equities(conn)
+            print(f"universe refresh: {uni}; equities ok: "
+                  f"{sum(1 for v in eq.values() if isinstance(v, int))}/{len(eq)}")
+    except Exception as e:
+        print(f"universe refresh błąd: {e}")
+
     # 6) LAB — 100 wariantów na tych samych danych (zero dodatkowych pobrań)
     lab_pids = [r["id"] for r in conn.execute(
         "SELECT id FROM portfolios WHERE kind='lab'").fetchall()]

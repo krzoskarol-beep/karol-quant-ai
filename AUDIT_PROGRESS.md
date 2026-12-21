@@ -25,7 +25,7 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [x] Etap 6 — whale tracking (mempool.space/blockchain.info, ETH RPC, stablecoin flows)
 - [x] Etap 7 — ML: sklearn (logreg/RF/GBM/ensemble), champion/challenger; xgb/lgbm/catboost niedostępne (PyPI blokuje proxy — kod je obsłuży, gdy się pojawią)
 - [x] Etap 8 — agenci zintegrowani z decyzjami, weto w brokerze, agent krytyczny
-- [ ] Etap 9 — universe 100+ krypto, akcje/ETF USA, jakość danych
+- [x] Etap 9 — universe 100+ krypto, akcje/ETF USA, jakość danych
 - [ ] Etap 10 — infra: pyproject, Dockerfile, CI, migracje, backup/restore, health check
 - [ ] Etap 11 — dashboard FastAPI + React/TS (fallback SPA)
 - [ ] Etap 12 — testy ≥200, coverage, soak test 72h (start)
@@ -33,6 +33,26 @@ odizolowanej bazie testowej, migracje addytywne z backupem.
 - [ ] Weryfikacja końcowa z GitHuba do pustego katalogu
 
 ## Log
+### Etap 9 — ROZBUDOWA DANYCH / UNIVERSE (2026-12-21) ✅
+- universe.py: top pary USDT z Binance wg wolumenu 24h (exchangeInfo +
+  ticker/24hr; wykluczone stablecoiny bazowe i tokeny lewarowane) — live:
+  >=100 par, BTC w top5. Lista zapisywana w risk_state ('universe:crypto').
+- Historia z paginacją endTime (fetch_klines_paginated, >1000 świec naraz);
+  interwały 1m–1w w mapie INTERVAL_SECONDS.
+- Akcje/ETF/indeksy: EQUITY_TICKERS (SPY/QQQ/DIA/IWM/VTI + 22 pozycje
+  portfela Karola) + makro Yahoo + ^TNX; refresh_equities live: >=25/34
+  tickerów OK, SPY >200 świec dziennych (2y).
+- Jakość danych: check_frame_quality (luki wg kroku interwału, duplikaty,
+  spike'i >25%) + quality_check zapisujący do data_quality + quality_report.
+  Braki są raportowane, NIE wypełniane sztucznymi danymi.
+- Integracja: run_cycle odświeża universe+akcje co >=12h (osobny throttle,
+  błędy izolowane try/except); rdzeń handlu nadal na 8 parach (stabilność),
+  universe zasila cache/ML/analitykę.
+- Dowód skali live (kopia bazy): refresh_universe = 100 symboli, 49 954
+  świec zapisanych, 0 błędów; łącznie 106 symboli w cache; raport jakości
+  dla 20 symboli: 1 z uwagami (luki/spike — zgodnie z rzeczywistymi danymi).
+- TESTY: tests/test_stage9_universe.py — 8/8 (mocki + live).
+
 ### Etap 8 — AGENCI ZINTEGROWANI Z DECYZJAMI (2026-12-21) ✅
 - agents.py przebudowany: głosy dla KAŻDEGO instrumentu (nie tylko BTC),
   zapisywane z decision_id i pełnym uzasadnieniem (dowody, ryzyka, warunki

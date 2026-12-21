@@ -30,6 +30,10 @@ EXCHANGE_MIN_ORDER_USD = {"binance": 10.0, "kraken": 10.0, "coinbase": 10.0}
 DEFAULT_EXECUTION_EXCHANGE = "binance"
 EXECUTION_LATENCY_MS = {"binance": 80, "kraken": 150, "coinbase": 200}
 
+# --- Universe (Etap 9 audytu) ---
+UNIVERSE_MIN = 100          # min. płynnych par USDT w universe
+UNIVERSE_REFRESH_SEC = 12 * 3600
+
 # --- Dashboard API (Etap 11 audytu) ---
 API_TOKEN = os.environ.get("QUANT_API_TOKEN", "")  # pusty = brak auth (tylko dev lokalny)
 API_HOST = os.environ.get("QUANT_API_HOST", "127.0.0.1")
