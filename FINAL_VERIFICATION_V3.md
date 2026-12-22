@@ -45,7 +45,7 @@ Komenda: `~/workspace/karol-quant-ai/.venv/bin/python -m pytest tests/ -q
 | Moduł polityków (point-in-time) | TAK — disclosed_at <= as_of wymuszone w SQL i testach |
 | Docker | CZĘŚCIOWO — Dockerfile wieloetapowy + build frontendu zweryfikowany lokalnie; `docker build` wymaga hosta z Dockerem |
 | CI | Jak w v2: brak uprawnień Workflows; lokalny odpowiednik = pełna regresja (365, exit 0) |
-| Cleanroom | świeży klon do ~/workspace/karol-quant-ai-cleanroom-v3 — wynik w raporcie koordynatora |
+| Cleanroom | TAK — domknięte w AUDIT V4 (krok 0) za zgodą Karola z 2026-12-21 17:08 CST: klon ~/workspace/karol-quant-ai-cleanroom-v3 @ 43e009a; pełna suita pytest: exit 0 (365 testów, 0 porażek); pełny cykl na czystej bazie (QUANT_DB_PATH=/tmp/cr3.db): 175,6 s, audit_all_ok=true, diagnostics_ok=true; cykl po restarcie na tej samej bazie: 11,5 s, audit_all_ok=true; stan odtworzony: 112 portfeli, 66 453 świece, 1 164 decyzje, 224 wyceny. Degradacje sieciowe jak w produkcji: Binance Futures funding/OI HTTP 451 (jawna degradacja, cykl kontynuuje) |
 | Soak 24 h | URUCHOMIONY na kodzie v3 (QUANT_EXECUTION_MODE=legacy — jawny tryb symulacji do niezmienników księgowych, jak w v2); status: data/soak_status.json w klonie roboczym. Poprzedni soak v2 zakończył się na iteracji 6, 0 błędów (proces nie żył przy starcie v3) |
 
 ## Zimny start

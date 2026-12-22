@@ -37,7 +37,13 @@ testami (tests/test_auditv3_politicians.py).
 
 OGRANICZENIA (uczciwie):
 - Kwoty to PRZEDZIAŁY z PTR (np. "$1,001 - $15,000"), nie dokładne wartości.
-- Daty mają granulację dzienną; disclosed_at = północ UTC dnia publikacji.
+- Daty mają granulację dzienną. Audyt v4 (zad. 7): sama data publikacji
+  BEZ godziny nie pozwala zakładać dostępności od północy UTC dnia
+  publikacji — ujawnienie mogło zostać opublikowane o dowolnej porze tego
+  dnia. Dla rekordów tylko z datą disclosed_at = NASTĘPNY dzień 00:00 UTC
+  (bardziej konserwatywne niż koniec dnia publikacji 23:59:59 UTC — o tę
+  jedną sekundę później, a przy tym prosta, całkowitodzienna granica).
+  Rekordy z pełnym timestampem zachowują swój dokładny czas.
 - Tickery to akcje USA (np. AAPL) — NIE symbole systemu (BTCUSDT itd.).
   NIE ma mapowania ticker->krypto i moduł go nie wymyśla: portfele krypto
   mogą używać agregatu wyłącznie jako kontekstu makro albo wcale.
@@ -93,6 +99,32 @@ def _parse_date(value):
     return None
 
 
+import re as _re
+
+_DATE_ONLY_RE = _re.compile(r"^\d{4}-\d{2}-\d{2}$|^\d{2}/\d{2}/\d{4}$")
+
+
+def _is_date_only(value):
+    """True, gdy wartość to sama data bez składowej godzinowej."""
+    return isinstance(value, str) and bool(_DATE_ONLY_RE.match(value.strip()))
+
+
+def _parse_disclosed_at(value):
+    """Czas DOSTĘPNOŚCI ujawnienia (audyt v4, zad. 7).
+
+    Rekord tylko z datą: publikacja mogła nastąpić o dowolnej porze dnia,
+    więc konserwatywnie dostępność dopiero od następnego dnia 00:00 UTC
+    (północ dnia publikacji + 86400 s; późniejsze — a więc bardziej
+    konserwatywne — niż koniec dnia publikacji 23:59:59 UTC).
+    Pełny timestamp / epoch: zachowany bez zmian."""
+    ts = _parse_date(value)
+    if ts is None:
+        return None
+    if _is_date_only(value):
+        return ts + 86400
+    return ts
+
+
 def _norm_type(raw):
     t = str(raw or "").strip().lower()
     if "purchase" in t or t in ("buy", "b"):
@@ -114,8 +146,9 @@ def normalize_record(rec, source, chamber=None):
     if not politician or not ticker or ticker in ("--", "N/A", "NA", "NONE"):
         return None
     tx_date = _parse_date(rec.get("transaction_date"))
-    disclosed = _parse_date(rec.get("disclosure_date") or rec.get("filing_date")
-                            or rec.get("date_recieved"))
+    disclosed = _parse_disclosed_at(rec.get("disclosure_date")
+                                    or rec.get("filing_date")
+                                    or rec.get("date_recieved"))
     if tx_date is None or disclosed is None:
         return None
     ch = chamber or str(rec.get("chamber") or "").strip().lower() \

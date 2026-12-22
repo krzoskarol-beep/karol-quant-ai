@@ -145,3 +145,113 @@ danymi (throttle treningu w train_candidates).
   brak shiftów w przyszłość) — zweryfikowano w ramach audytu ML.
 - Predykcje na żywo: predict_for_symbol zwraca ABSTAIN przy braku modelu
   lub danych — brak danych jest oznaczany, nie zgadywany.
+
+---
+
+# Dodatek: Audyt v4 (2026-12-21), tor DATA — zadania 7, 8, 9, 13
+
+## Zad. 7: konserwatywny czas dostępności ujawnien polityków
+
+`politicians.py`: rekord z samą datą publikacji (bez godziny) miał
+`disclosed_at` = północ UTC dnia publikacji, co zakładało dostępność
+od początku dnia — nieuprawnione. Teraz (`_parse_disclosed_at`):
+rekord tylko z datą -> dostępność od **następnego dnia 00:00 UTC**
+(później, więc bardziej konserwatywnie, niż koniec dnia publikacji
+23:59:59 UTC); rekord z pełnym timestampem zachowuje dokładny czas;
+`transaction_date` bez zmian. Testy point-in-time w
+`tests/test_auditv3_politicians.py`: sygnał z `as_of` w dniu publikacji
+(także 23:59:59) transakcji NIE widzi, od następnego dnia 00:00 UTC
+widzi. Przed poprawką 3 nowe testy padały; po poprawce plik 9/9 zielony.
+
+## Zad. 8: rozbudowana historia ML (backfill)
+
+Skrypt `backfill_history.py` (Binance klines REST, paginacja startTime,
+wznawialność, dedup) pobrał świece 1h z publicznego mirrora
+`data-api.binance.vision` (config.BINANCE_BASE). Uwaga sieciowa:
+`api.binance.com` zwraca z tego środowiska **HTTP 451** (restricted
+location) — mirror Vision działa (HTTP 200) i to on jest źródłem.
+Dane zapisane w `data/history/` (katalog `data/` jest w `.gitignore`
+— danych NIE commitujemy; commitowany jest kod i ta dokumentacja).
+Weryfikacja jakości po pobraniu: dla każdego symbolu 0 luk >1h,
+0 duplikatów, 0 nulli.
+
+| symbol | świec 1h | od (UTC) | do (UTC) | źródło |
+|---|---|---|---|---|
+| BTCUSDT | 26299 | 2023-12-22 05:00 | 2026-12-21 23:00 | Binance Vision klines |
+| ETHUSDT | 26299 | 2023-12-22 05:00 | 2026-12-21 23:00 | Binance Vision klines |
+| SOLUSDT | 26299 | 2023-12-22 05:00 | 2026-12-21 23:00 | Binance Vision klines |
+| XRPUSDT | 26299 | 2023-12-22 05:00 | 2026-12-21 23:00 | Binance Vision klines |
+| DOGEUSDT | 26299 | 2023-12-22 05:00 | 2026-12-21 23:00 | Binance Vision klines |
+| ADAUSDT | 26299 | 2023-12-22 05:00 | 2026-12-21 23:00 | Binance Vision klines |
+| LINKUSDT | 26299 | 2023-12-22 05:00 | 2026-12-21 23:00 | Binance Vision klines |
+| AVAXUSDT | 26299 | 2023-12-22 05:00 | 2026-12-21 23:00 | Binance Vision klines |
+
+Razem 210 392 świece (vs ~505/symbol, tj. ~21 dni, w snapshocie v3).
+Wszystkie symbole z config.CRYPTO_SYMBOLS mają pełne 3 lata historii.
+
+## Zad. 9: spójne koszty
+
+Rozjazd znaleziony: `benchmarks.py` liczył WSZYSTKIE benchmarki bez
+kosztów, podczas gdy backtest/broker/ML liczą netto z config
+(prowizja 0,1% + poślizg 0,05% za stronę; round-trip 0,3%).
+Ujednolicono: benchmarki są NETTO z jednej stawki
+`benchmarks.per_side_cost_rate() = config.FEE_RATE + config.SLIPPAGE_RATE`
+(B&H/BTC: wejście+wyjście; EW: wejście/wyjście + turnover rebalansowania;
+SMA: koszt każdej zmiany pozycji); raport benchmarków ma pole
+`cost_per_side`. Broker orderbook: prowizja per giełda z
+config.EXCHANGE_FEES (domyślna binance = FEE_RATE), poślizg = rzeczywisty
+spread książki (model wykonania, nie założenie benchmarku); broker legacy:
+poślizg bazowy = SLIPPAGE_RATE + premia za ruch/zmienność. Spójności
+pilnuje `tests/test_auditv4_costs.py` (5 testów; przed poprawką padały).
+
+## Zad. 13: weryfikacja przewagi (verify_edge_v4.py, dane z zad. 8)
+
+Kryteria promocji v3 BEZ ZMIAN (>=10 transakcji OOS, AUC OOS >= 0,52,
+PnL/trade > 0 po kosztach). Koszty: round-trip 0,003 (config).
+
+### ML — walk-forward (foldy na pełnej historii) i niezależny holdout
+(ostatnie 15% czasu; model trenuje tylko na danych sprzed holdoutu).
+Uwaga metodologiczna: foldy walk-forward obejmują też okres holdoutu,
+więc rozstrzygającym testem niezależnym jest holdout — to na nim stoi
+bramka promocji (jak w train_candidates).
+
+| model | WF AUC | WF PnL/trade | WF transakcji | HO AUC | HO PnL/trade | HO transakcji | bramka |
+|---|---|---|---|---|---|---|---|
+| logreg | 0,5624 | +0,004888 | 1436 | 0,5814 | -0,006201 | 113 | NIE (HO PnL <= 0) |
+| random_forest | 0,5616 | +0,004096 | 658 | 0,5890 | -0,002821 | 28 | NIE (HO PnL <= 0) |
+| grad_boost | 0,5592 | +0,002553 | 1323 | 0,5868 | -0,005255 | 67 | NIE (HO PnL <= 0) |
+
+Wzorzec jest spójny: na foldach walk-forward modele wyglądają dodatnio
+(AUC ~0,56, PnL/trade > 0), ale na niezależnym holdoucie — mimo AUC
+0,58-0,59 — transakcje przy progu p>=0,6 TRACĄ po kosztach (etykieta
+jest binarna i nie widzi asymetrii wielkości ruchów; ranking AUC nie
+przekłada się na dodatnią wartość oczekiwaną w reżimie holdoutu).
+**Żaden model nie spełnia bramki promocji; wszystkie zostają
+w statusie observation. Przewaga ML NIE została potwierdzona.**
+
+### Strategie cenowe — holdout (od 2026-07-10 15:00 UTC, 3945 świec/symbol,
+BTC/ETH/SOL, wariant środkowy idx=4, backtest.run_backtest po kosztach)
+
+Benchmarki NETTO na tym samym oknie (rynek spadkowy): B&H BTC -29,86%,
+ETH -17,49%, SOL -25,97%; portfel równoważony (EW) -24,60%;
+SMA(10/30) BTC -17,01%; gotówka 0,00%.
+
+| rodzina | śr. stopa zwrotu (3 symbole) | transakcji łącznie | werdykt |
+|---|---|---|---|
+| MOM | -6,91% | 302 | strata; mniej niż B&H/EW/SMA |
+| TRD | -7,21% | 186 | strata; mniej niż B&H/EW/SMA |
+| MRV | -21,42% | 602 | strata, najsłabsza z badanych |
+| BRK | -5,39% | 222 | strata; najmniej zła, wciąż < gotówki |
+| DPM | -13,90% | 732 | strata |
+
+Wniosek uczciwy: **rzeczywistej przewagi nie potwierdzono.** Wszystkie
+badane strategie straciły na holdoucie po kosztach; najlepszym
+"benchmarkiem" była gotówka (0%). MOM/TRD/BRK straciły MNIEJ niż
+benchmarki długie (B&H/EW/SMA) — to efekt mniejszej ekspozycji
+w spadkowym rynku, a nie dodatnia przewaga: żaden wynik nie jest > 0.
+Ograniczenia: badano rodziny obliczalne z samych cen (MOM/TRD/MRV/BRK/
+DPM); WHL/CPY/NWS wymagają kontekstu spoza cen, MLX championa ML
+(którego brak), HYB głosuje podstrategiami — poza tym testem.
+Parametrów ani kryteriów NIE dostrajano pod wynik.
+Surowe wyniki: data/history/edge_ml.json i edge_strategies.json
+(niecommitowane, katalog data/).

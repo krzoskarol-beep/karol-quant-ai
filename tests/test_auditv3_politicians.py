@@ -144,8 +144,49 @@ def test_normalize_mirror_schema():
     assert out["politician"] == "Jane Doe"
     assert out["ticker"] == "SYK"
     assert out["type"] == "sell"
-    assert out["disclosed_at"] == _ts(2026, 12, 17)
+    # Audyt v4 (zad. 7): filing_date to sama data bez godziny -> konserwatywna
+    # dostępność dopiero od następnego dnia 00:00 UTC (2026-12-18).
+    assert out["disclosed_at"] == _ts(2026, 12, 18)
     assert out["transaction_date"] == _ts(2026, 11, 30)
+
+
+# ------------------------------------------------- audyt v4, zadanie 7
+def test_v4_date_only_disclosure_available_next_day():
+    rec = {"representative": "Hon. Eve Example",
+           "transaction_date": "2026-01-02",
+           "disclosure_date": "01/10/2026", "ticker": "AAPL",
+           "type": "purchase", "amount": "$1,001 - $15,000"}
+    out = politicians.normalize_record(rec, source="house_stock_watcher")
+    # koniec dnia publikacji to 2026-01-10 23:59:59 UTC; następny dzień
+    # 00:00 UTC jest o sekundę PÓŹNIEJ, więc jest wariantem bardziej
+    # konserwatywnym — i to on obowiązuje.
+    assert out["disclosed_at"] == _ts(2026, 1, 11)
+    # transaction_date NIE jest czasem dostępności — zostaje północą dnia
+    assert out["transaction_date"] == _ts(2026, 1, 2)
+
+
+def test_v4_full_timestamp_disclosure_keeps_exact_time():
+    rec = {"filer_name": "Frank Example", "chamber": "house", "ticker": "MSFT",
+           "transaction_type": "Purchase",
+           "amount_range_label": "$1,001 - $15,000",
+           "transaction_date": "2026-01-02",
+           "filing_date": "2026-01-10T14:30:00"}
+    out = politicians.normalize_record(rec, source="congress_trading_monitor")
+    assert out["disclosed_at"] == _ts(2026, 1, 10) + 14 * 3600 + 30 * 60
+
+
+def test_v4_signal_on_publication_day_does_not_see_date_only_record(conn, monkeypatch):
+    _mock_house(monkeypatch)
+    politicians.fetch_and_store(conn)
+    # Alice: disclosure_date 01/10/2026 (sama data). Sygnał liczony W DNIU
+    # publikacji — także o 23:59:59 — NIE może jej widzieć.
+    for as_of in (_ts(2026, 1, 10), _ts(2026, 1, 10) + 12 * 3600,
+                  _ts(2026, 1, 10) + 86399):
+        agg = politicians.aggregate_activity(conn, as_of=as_of, days=365)
+        assert "AAPL" not in agg, as_of
+    # Od następnego dnia 00:00 UTC transakcja jest już dostępna.
+    agg = politicians.aggregate_activity(conn, as_of=_ts(2026, 1, 11), days=365)
+    assert agg["AAPL"]["buys"] == 1
 
 
 def test_table_exists_after_migration(conn):

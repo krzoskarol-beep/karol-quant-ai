@@ -22,6 +22,7 @@ w heartbeat (mode='rest'). Gdy WS stanie się osiągalny, wraca do niego sama.
 """
 import json
 import logging
+import math
 import os
 import signal
 import threading
@@ -30,12 +31,36 @@ import time
 import requests
 
 import config
+import data_quality
 
 log = logging.getLogger("quant.stream")
 
 WS_BASE = "wss://stream.binance.com:9443/stream"
 HEARTBEAT_PATH = os.path.join(config.LOGS_DIR, "stream_heartbeat.json")
 PID_PATH = os.path.join(config.LOGS_DIR, "stream.pid")
+
+# Audyt v4 (P0-3): świeżość cen ze strumienia. miniTicker Binance nadchodzi
+# co ~1 s, więc domyślny TTL 30 s jest zapasem na jitter, a nie zgodą na
+# handel na starych danych. TTL można nadpisać per instrument (price_ttls).
+DEFAULT_PRICE_TTL_SEC = 30.0
+FUTURE_TOLERANCE_SEC = data_quality.FUTURE_TOLERANCE_SEC
+
+
+def _event_ts_sec(data):
+    """Timestamp zdarzenia miniTicker: pole E (event time, ms), w drugiej
+    kolejności T (ms). Zwraca sekundy (float) albo None, gdy brak/śmieci."""
+    for key in ("E", "T"):
+        if key in data and data[key] is not None:
+            try:
+                v = float(data[key])
+            except (TypeError, ValueError):
+                return None
+            if not math.isfinite(v):
+                return None
+            # Binance wysyła milisekundy (~1,7e12); wartości sekundowe
+            # (~1,7e9) przechodzą bez skalowania.
+            return v / 1000.0 if abs(v) > 1e11 else v
+    return None
 
 
 class BookSync:
@@ -93,8 +118,14 @@ class StreamService:
                  protection_interval=10, analysis_interval=300,
                  rest_interval=15, ws_fail_threshold=5, stale_after=45,
                  on_protection=None, on_analysis=None,
-                 ws_factory=None, rest_fetch=None, snapshot_fetch=None):
+                 ws_factory=None, rest_fetch=None, snapshot_fetch=None,
+                 price_ttl_sec=DEFAULT_PRICE_TTL_SEC, price_ttls=None):
         self.symbols = [s.lower() for s in (symbols or config.CRYPTO_SYMBOLS)]
+        # audyt v4 (P0-3): TTL świeżości cen per instrument
+        self.price_ttl_sec = float(price_ttl_sec)
+        self.price_ttls = {str(k).upper(): float(v)
+                           for k, v in (price_ttls or {}).items()}
+        self.price_ts = {}  # symbol -> event ts (s) ostatniej PRZYJĘTEJ ceny
         self.book_symbol = book_symbol
         self.protection_interval = protection_interval
         self.analysis_interval = analysis_interval
@@ -147,6 +178,61 @@ class StreamService:
         self.latencies.append(ms)
         self.latencies = self.latencies[-100:]
 
+    # ------------------------------------------------ świeżość cen (v4 P0-3)
+    def _ttl_for(self, symbol):
+        return self.price_ttls.get(str(symbol).upper(), self.price_ttl_sec)
+
+    def _accept_price(self, symbol, price, event_ts, source="ws", now=None):
+        """Jedyna droga zapisu ceny do self.prices. Odrzuca (validation_errors
+        + False) cenę: NaN/inf, <= 0, bez timestampu, z przyszłości
+        (> now + tolerancja), nieświeżą (wiek > TTL per instrument) albo
+        spoza kolejności (ts starszy niż ostatni przyjęty dla TEGO
+        instrumentu). Odrzucona cena nigdy nie nadpisuje ostatniej dobrej."""
+        now = time.time() if now is None else now
+        symbol = str(symbol).upper()
+        try:
+            price = float(price)
+        except (TypeError, ValueError):
+            price = float("nan")
+        st = data_quality.validate_price(
+            symbol, price, event_ts, source=source, now=now,
+            ttl_sec=self._ttl_for(symbol))
+        if not st.ok:
+            self.validation_errors += 1
+            log.warning("cena odrzucona %s %s: %s (ts=%s)", source, symbol,
+                        st.reason, event_ts)
+            return False
+        last_ts = self.price_ts.get(symbol)
+        if last_ts is not None and float(event_ts) < last_ts:
+            self.validation_errors += 1
+            log.warning("cena spoza kolejności %s: ts %s < ostatni %s",
+                        symbol, event_ts, last_ts)
+            return False
+        self.prices[symbol] = price
+        self.price_ts[symbol] = float(event_ts)
+        return True
+
+    def is_fresh(self, symbol, now=None):
+        now = time.time() if now is None else now
+        symbol = str(symbol).upper()
+        ts = self.price_ts.get(symbol)
+        if ts is None or symbol not in self.prices:
+            return False
+        price = self.prices[symbol]
+        if not isinstance(price, (int, float)) or not math.isfinite(price) \
+                or price <= 0:
+            return False
+        age = now - ts
+        return -FUTURE_TOLERANCE_SEC <= age <= self._ttl_for(symbol)
+
+    def fresh_prices(self, now=None):
+        """Tylko ceny świeże w chwili `now` — jedyny zestaw, jaki wolno
+        przekazać do ochrony kapitału / decyzji. Cena, która zestarzała się
+        po przyjęciu, znika stąd (fail-safe: brak ceny = brak akcji)."""
+        now = time.time() if now is None else now
+        return {sym: p for sym, p in self.prices.items()
+                if self.is_fresh(sym, now=now)}
+
     # ------------------------------------------------------------ WS
     def _ws_url(self):
         streams = [f"{s}@miniTicker" for s in self.symbols]
@@ -173,12 +259,17 @@ class StreamService:
                     log.warning("luka sekwencji depth — resync książki")
                     self.book.reset(self.snapshot_fetch())
             elif "c" in data and "s" in data:  # miniTicker
-                price = float(data["c"])
-                if price <= 0:
-                    raise ValueError("cena <= 0")
-                self.prices[data["s"]] = price
-                if "E" in data:  # opóźnienie: czas zdarzenia vs teraz
-                    self._note_latency(max(0.0, time.time() * 1000 - float(data["E"])))
+                # audyt v4 (P0-3): timestamp E/T jest OBOWIĄZKOWY, a cena
+                # przechodzi pełną walidację świeżości w _accept_price.
+                # Wcześniej pole E służyło tylko do statystyki latency,
+                # a opóźniona o godzinę cena 80 USD nadpisywała bieżącą
+                # i aktywowała trailing stop (sprzedaż po bidzie książki).
+                event_ts = _event_ts_sec(data)
+                if not self._accept_price(data["s"], data["c"], event_ts,
+                                          source="ws_miniTicker"):
+                    return False
+                if event_ts is not None:
+                    self._note_latency(max(0.0, (time.time() - event_ts) * 1000))
             self.messages += 1
             self.last_msg_ts = time.time()
             return True
@@ -204,28 +295,31 @@ class StreamService:
     # ------------------------------------------------------------ pętla
     def _tick_callbacks(self):
         now = time.time()
+        # audyt v4 (P0-3): callbacki dostają WYŁĄCZNIE świeże ceny —
+        # cena przyjęta dawniej, która zdążyła się zestarzeć, nie może
+        # aktywować ochrony ani analizy.
+        fresh = self.fresh_prices(now=now)
         if self.on_protection and now - self._last_protection >= self.protection_interval:
             self._last_protection = now
             try:
-                self.on_protection(dict(self.prices))
+                self.on_protection(dict(fresh))
             except Exception as e:
                 log.warning("callback ochrony: %s", e)
         if self.on_analysis and now - self._last_analysis >= self.analysis_interval:
             self._last_analysis = now
             try:
-                self.on_analysis(dict(self.prices))
+                self.on_analysis(dict(fresh))
             except Exception as e:
                 log.warning("callback analizy: %s", e)
 
     def _run_rest_poll(self):
         self.mode = "rest"
         prices = self.rest_fetch()
+        received_at = time.time()  # REST: timestamp = czas pobrania (świeży)
         for sym, p in prices.items():
-            if p and float(p) > 0:
-                self.prices[sym] = float(p)
+            if self._accept_price(sym, p, received_at, source="rest",
+                                  now=received_at):
                 self.messages += 1
-            else:
-                self.validation_errors += 1
         self.last_msg_ts = time.time()
         self._tick_callbacks()
 
@@ -254,7 +348,9 @@ class StreamService:
               if self.latencies else None,
               "last_msg_age_sec": round(time.time() - self.last_msg_ts, 1)
               if self.last_msg_ts else None,
-              "prices": self.prices}
+              "prices": self.fresh_prices(),
+              "price_ts": dict(self.price_ts),
+              "price_ttl_sec": self.price_ttl_sec}
         tmp = f"{HEARTBEAT_PATH}.{os.getpid()}.{threading.get_ident()}.tmp"
         try:
             with open(tmp, "w") as fh:

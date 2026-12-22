@@ -23,11 +23,11 @@ import hashlib
 import json
 import logging
 import uuid
-from decimal import Decimal
+from decimal import Decimal, ROUND_DOWN
 
 import config
 import db
-from money import D, f, q_money, q_price, q_qty
+from money import D, Q8, f, q_money, q_price, q_qty
 
 log = logging.getLogger("quant.broker")
 
@@ -58,6 +58,30 @@ def _default_book_provider(exchange, symbol, ref_price):
     return execution_engine.fetch_book(exchange, symbol)
 
 
+def _book_mismatch(book, symbol, exchange):
+    """Audyt v4 (P0-4): weryfikacja zgodności książki ze zleceniem PRZED
+    wykonaniem. Zwraca powód niezgodności albo None, gdy książka pasuje.
+
+    Sprawdzamy pola, które książka niesie (fetch_book i provider v3 zawsze
+    ustawiają 'symbol' i 'exchange'):
+    - symbol książki == symbol zlecenia — symbol niesie instrument ORAZ
+      walutę kwotowaną (BTCUSDT = BTC kwotowany w USDT; BTCUSDC to inny
+      instrument kwotowania), więc równość symboli pokrywa oba,
+    - giełda książki == giełda zlecenia.
+    Brak zgodności = odrzucenie zlecenia, bez żadnego fallbacku."""
+    if not isinstance(book, dict):
+        return f"książka nie jest słownikiem: {type(book).__name__}"
+    book_symbol = book.get("symbol")
+    if book_symbol is not None and book_symbol != symbol:
+        return (f"niezgodność książki: symbol książki {book_symbol} "
+                f"!= symbol zlecenia {symbol}")
+    book_exchange = book.get("exchange")
+    if book_exchange is not None and book_exchange != exchange:
+        return (f"niezgodność książki: giełda książki {book_exchange} "
+                f"!= giełda zlecenia {exchange}")
+    return None
+
+
 def global_stop_active(conn):
     """GLOBAL EMERGENCY STOP (audyt v2, P0-4): stan trzymany w bazie
     (risk_state 'global_stop'), więc przetrwa restart procesu. Broker
@@ -68,7 +92,13 @@ def global_stop_active(conn):
     Wiersz istnieje, ale wartość jest uszkodzona (nie-JSON, nie-dict, brak
     klucza 'active') albo odczyt z bazy rzuca wyjątek = traktujemy jak
     AKTYWNY stop (True) — niepewny stan bezpieczeństwa nigdy nie otwiera
-    handlu."""
+    handlu.
+
+    Audyt v4 (P0-2): wartość 'active' musi być DOKŁADNIE typu bool.
+    {"active": null} przechodził w v3 jako falsy (bool(None) == False) i
+    pozwalał handlować; tak samo "", [], {}, 0, 1, "true". Każda wartość
+    nie-bool = stop AKTYWNY (fail-closed). Odblokowuje wyłącznie
+    {"active": false} z bool; blokuje {"active": true} z bool."""
     try:
         row = conn.execute(
             "SELECT value FROM risk_state WHERE key='global_stop'").fetchone()
@@ -82,7 +112,10 @@ def global_stop_active(conn):
         return True
     if not isinstance(parsed, dict) or "active" not in parsed:
         return True
-    return bool(parsed["active"])
+    active = parsed["active"]
+    if not isinstance(active, bool):
+        return True
+    return active
 
 
 def _cooldown_active(conn, pid, symbol):
@@ -304,39 +337,20 @@ class PaperBroker:
                 elif D(qty) > held_qty:
                     qty = float(held_qty)
             if side == "BUY":
-                # Audyt v3 (P0-2): LIMIT EKSPOZYCJI egzekwowany centralnie,
-                # wewnątrz transakcji: wartość pozycji w symbolu po zakupie
-                # nie może przekroczyć max_position_pct * equity_ref.
-                # equity_ref = ostatnia KOMPLETNA wycena, a gdy jej brak —
-                # cash + wartosc pozycji po avg_price (jawny fallback
-                # wyceny odniesienia, nie ceny wykonania).
-                try:
-                    _rules = json.loads(pf["risk_rules"] or "{}")
-                    if not isinstance(_rules, dict):
-                        _rules = {}
-                except Exception:
-                    _rules = {}
-                _pct = _rules.get("max_position_pct")
-                if _pct is None:
-                    _pct = config.MAX_POSITION_PCT
-                _last_val = self._last_complete_valuation(pid)
-                if _last_val is not None:
-                    equity_ref = D(_last_val["equity"])
-                else:
-                    equity_ref = D(pf["cash"]) + sum(
-                        D(p["qty"]) * D(p["avg_price"]) for p in self.positions(pid))
-                _cur_pos = self.get_position(pid, symbol)
-                _cur_value = (D(_cur_pos["qty"]) * D(price)) if _cur_pos else D(0)
-                allowance = D(str(_pct)) * equity_ref - _cur_value
-                if allowance < D(str(config.MIN_ORDER_USD)):
-                    return reject(
-                        f"limit ekspozycji: dozwolone jeszcze "
-                        f"{q_money(allowance)} USD dla {symbol} "
-                        f"(limit {float(_pct):.0%} x equity {q_money(equity_ref)})")
-                if notional is not None and D(notional) > allowance:
-                    notional = float(q_money(allowance))
-                if qty is not None and D(qty) * D(price) > allowance:
-                    qty = float(q_qty(allowance / D(price)))
+                # Audyt v4 (P0-1): NIE przycinamy już zlecenia przed
+                # planowaniem po cenie referencyjnej i NIE liczymy limitu
+                # od historycznej wyceny ani od avg_price. Limit ekspozycji
+                # jest egzekwowany na OSTATECZNYM planie fills (po
+                # plan_fills / planie legacy), z rzeczywistą ceną wykonania
+                # (VWAP), prowizjami i bieżącym equity — patrz
+                # _enforce_plan_position_limit wywoływane za planem.
+                pass
+            # Audyt v4 (P0-4): książka (jawna albo od providera) musi
+            # dotyczyć TEGO zlecenia — inny symbol/giełda = REJECTED.
+            if book is not None:
+                mismatch = _book_mismatch(book, symbol, exchange)
+                if mismatch is not None:
+                    return reject(mismatch)
             plan = None
             model = "legacy"
             if book:
@@ -395,6 +409,14 @@ class PaperBroker:
                 model = "legacy"
             if not plan or not plan["fills"]:
                 return reject("brak realizacji (brak płynności/środków)")
+            if side == "BUY":
+                # Audyt v4 (P0-1): limit ekspozycji na OSTATECZNYM planie.
+                plan, limit_reason = self._enforce_plan_position_limit(
+                    pid, pf, symbol, plan)
+                if limit_reason is not None:
+                    return reject(limit_reason)
+                if not plan or not plan["fills"]:
+                    return reject("brak realizacji (brak płynności/środków)")
 
             self._insert_order(base, plan["status"], model)
             cash = D(pf["cash"])
@@ -435,6 +457,104 @@ class PaperBroker:
             except Exception:
                 pass
             raise
+
+    # ------------------------------------------------------------ limit ekspozycji (audyt v4, P0-1)
+    def _position_limit_pct(self, pf):
+        try:
+            rules = json.loads(pf["risk_rules"] or "{}")
+            if not isinstance(rules, dict):
+                rules = {}
+        except Exception:
+            rules = {}
+        pct = rules.get("max_position_pct")
+        return D(str(pct)) if pct is not None else D(str(config.MAX_POSITION_PCT))
+
+    def _enforce_plan_position_limit(self, pid, pf, symbol, plan):
+        """Egzekwuje limit ekspozycji na GOTOWYM planie fills (audyt v4, P0-1).
+
+        Zwraca (plan, None) — plan ewentualnie przycięty do statusu PARTIAL —
+        albo (None, powód) przy odrzuceniu.
+
+        Zasada: wartość pozycji w symbolu po zakupie, liczona po RZECZYWISTEJ
+        cenie wykonania planu (VWAP), plus prowizje nowych filli, nie może
+        przekroczyć max_position_pct * bieżące equity. Bieżące equity =
+        gotówka portfela + istniejąca pozycja w TYM symbolu wyceniona po
+        VWAP planu. Świadomie NIE używamy: historycznej (ostatniej kompletnej)
+        wyceny — może być nieaktualna — ani avg_price jako ceny zastępczej.
+        Pozycje w innych symbolach nie mają bieżącej ceny w execute, więc
+        nie są wliczane do equity: limit jest wtedy niższy, nigdy wyższy
+        niż z pełnej bieżącej wyceny (kierunek bezpieczny)."""
+        fills = plan["fills"]
+        total_qty = sum((D(fl["qty"]) for fl in fills), D(0))
+        total_gross = sum((D(fl["gross"]) for fl in fills), D(0))
+        if total_qty <= 0:
+            return plan, None
+        vwap = total_gross / total_qty
+        pos = self.get_position(pid, symbol)
+        held_qty = D(pos["qty"]) if pos else D(0)
+        held_value = held_qty * vwap
+        equity_now = D(pf["cash"]) + held_value
+        pct = self._position_limit_pct(pf)
+        limit_value = pct * equity_now
+        # maksymalny łączny koszt (gross + prowizje) nowych filli
+        budget = limit_value - held_value
+        if budget < D(str(config.MIN_ORDER_USD)):
+            return None, (
+                f"limit ekspozycji: pozycja {symbol} po VWAP planu "
+                f"{q_money(vwap)} warta {q_money(held_value)} USD przy limicie "
+                f"{float(pct):.0%} x equity {q_money(equity_now)} = "
+                f"{q_money(limit_value)} USD — brak miejsca na zakup "
+                f"(zostało {q_money(budget)} USD)")
+        kept, remaining, trimmed = [], budget, False
+        for fl in fills:
+            gross, fee = D(fl["gross"]), D(fl["fee"])
+            cost = gross + fee
+            if cost <= remaining:
+                kept.append(fl)
+                remaining -= cost
+                continue
+            trimmed = True
+            if remaining <= 0:
+                break
+            # częściowy fill na tym poziomie; stawka prowizji z samego filla
+            # (działa dla planu order book i legacy bez zgadywania modelu)
+            rate = (fee / gross) if gross > 0 else D(0)
+            unit_cost = D(fl["price"]) * (Decimal(1) + rate)
+            if unit_cost <= 0 or D(fl["qty"]) <= 0:
+                break
+            take = (remaining / unit_cost).quantize(Q8, rounding=ROUND_DOWN)
+            if take <= 0:
+                break
+            if take > D(fl["qty"]):
+                take = D(fl["qty"])
+            gross2 = q_money(take * D(fl["price"]))
+            fee2 = q_money(gross2 * rate)
+            while gross2 + fee2 > remaining and take > 0:
+                take -= Q8
+                gross2 = q_money(take * D(fl["price"]))
+                fee2 = q_money(gross2 * rate)
+            if take <= 0:
+                break
+            slip2 = q_money(D(fl["slippage"]) * take / D(fl["qty"]))
+            kept.append({**fl, "qty": q_qty(take), "gross": gross2,
+                         "fee": fee2, "slippage": slip2})
+            remaining -= gross2 + fee2
+            break
+        if not kept:
+            return None, (
+                f"limit ekspozycji: brak miejsca na zakup {symbol} "
+                f"(limit {float(pct):.0%} x equity {q_money(equity_now)} = "
+                f"{q_money(limit_value)} USD, pozycja {q_money(held_value)} USD)")
+        if trimmed:
+            new_qty = sum((D(fl["qty"]) for fl in kept), D(0))
+            new_gross = sum((D(fl["gross"]) for fl in kept), D(0))
+            plan = {**plan, "fills": kept, "status": "PARTIAL",
+                    "vwap": float(q_price(new_gross / new_qty)) if new_qty > 0 else 0.0,
+                    "filled_qty": float(new_qty)}
+            if plan.get("unfilled_qty") is not None:
+                plan["unfilled_qty"] = float(
+                    D(str(plan["unfilled_qty"])) + (total_qty - new_qty))
+        return plan, None
 
     def _insert_order(self, base, status, model):
         self.conn.execute(

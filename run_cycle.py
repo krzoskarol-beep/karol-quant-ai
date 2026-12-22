@@ -87,6 +87,19 @@ def fetch_all_contexts(symbols=None):
     return {sym: ctx for sym, ctx in pairs}
 
 
+def decision_market(market, prices):
+    """Audyt v4 (V4-INFRA-7): rynek DECYZYJNY cyklu — tylko symbole ze
+    ŚWIEŻĄ, zwalidowaną ceną (market_data.latest_prices pomija świece
+    nieświeże/uszkodzone). Wcześniej portfele (główne i lab) dostawały
+    pełny `market` z cache świec bez kontroli świeżości: gdy pobranie
+    padło, refresh_crypto podstawiał stare świece z cache, a decyzje,
+    trailing stopy i mechanizmy ochronne liczyły na nich jak na
+    bieżących cenach. Symbol bez świeżej ceny wypada z decyzji tego
+    cyklu (fail-closed); analizy/raporty nadal widzą pełny market."""
+    prices = prices or {}
+    return {s: d for s, d in (market or {}).items() if s in prices}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-news", action="store_true")
@@ -112,6 +125,13 @@ def main():
     macro = {s: indicators.add_indicators(d) if d is not None and len(d) > 60 else d
              for s, d in macro_raw.items()}
     prices = market_data.latest_prices(conn)
+    # Audyt v4 (V4-INFRA-7): decyzje portfeli tylko na symbolach ze swieza
+    # cena — reszta (stale cache przy padnietym pobraniu) wypada z rynku
+    # decyzyjnego, choc zostaje w analizach/raporcie.
+    dmarket = decision_market(market, prices)
+    _dropped = sorted(set(market) - set(dmarket))
+    if _dropped:
+        print(f"decyzje: pomijam symbole bez swiezej ceny: {_dropped}")
     stable = market_data.fetch_stablecoin_share()
 
     # 2) KONTEKST per symbol: depth, funding, sentyment, model ML, książka
@@ -249,7 +269,7 @@ def main():
                         {"portfolio": pid, "status": status})
                 continue
             allow = crash_actions["allow_buys"]
-            ops = portfolios.run_portfolio_decisions(conn, broker, pid, market, context,
+            ops = portfolios.run_portfolio_decisions(conn, broker, pid, dmarket, context,
                                                      allow_buys=allow)
             summary["main_ops"][pid] = ops
             for op in ops:
@@ -302,7 +322,7 @@ def main():
     lab_pids = [r["id"] for r in conn.execute(
         "SELECT id FROM portfolios WHERE kind='lab'").fetchall()]
     for pid in lab_pids:
-        ops = portfolios.run_portfolio_decisions(conn, broker, pid, market, context,
+        ops = portfolios.run_portfolio_decisions(conn, broker, pid, dmarket, context,
                                                  allow_buys=crash_actions["allow_buys"])
         summary["lab_ops"] += len(ops)
 

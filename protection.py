@@ -140,8 +140,14 @@ def set_cooldown(conn, pid, symbol, hours, reason=""):
 
 
 def in_cooldown(conn, pid, symbol):
-    row = conn.execute("SELECT until_ts FROM cooldowns WHERE portfolio_id=? AND symbol=?",
-                       (pid, symbol)).fetchone()
+    """Audyt v4 (V4-INFRA-4): FAIL-CLOSED jak broker._cooldown_active
+    (v3 P0-6) — błąd odczytu = cooldown aktywny (blokada re-entry),
+    nigdy wyjątek propagowany do wywołującego ani ciche False."""
+    try:
+        row = conn.execute("SELECT until_ts FROM cooldowns WHERE portfolio_id=? AND symbol=?",
+                           (pid, symbol)).fetchone()
+    except Exception:
+        return True
     return bool(row and row["until_ts"] > db.now())
 
 
@@ -249,17 +255,26 @@ def risk_limits_check(conn, broker, pid, market, prices):
     Zwraca {allow_buys, breaches: [...]}. Przekroczenie 2x limitu straty
     zwraca close_all=True (decyzję wykonawczą podejmuje wywołujący)."""
     pf = broker.get_portfolio(pid)
+    # Audyt v4 (V4-INFRA-3): FAIL-CLOSED. Brak portfela albo niekompletna
+    # wycena = zakupy zablokowane (allow_buys False). Wczesniej obie sciezki
+    # zwracaly allow_buys=True (fail-open): limitow nie da sie ocenic, wiec
+    # nie wolno udawac, ze jest bezpiecznie. close_all zostaje False —
+    # bez pelnej wyceny nie wymuszamy tez zamkniec na slepo.
+    if not pf:
+        return {"allow_buys": False, "breaches": [{"limit": "portfolio_missing"}],
+                "close_all": False}
     risk = {**POS_DEFAULTS}
     try:
         risk.update(json.loads(pf["risk_rules"]))
     except Exception:
         pass
     out = {"allow_buys": True, "breaches": [], "close_all": False}
-    if not pf:
-        return out
     val = broker.equity(pid, prices)
     if not val["complete"]:
-        return out  # brak pełnej wyceny — limitów nie oceniamy na ślepo
+        out["allow_buys"] = False
+        out["breaches"].append({"limit": "valuation_incomplete",
+                                "missing": val.get("missing", [])})
+        return out
     eq = val["equity"]
     init = pf["initial_capital"]
     now = db.now()

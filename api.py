@@ -61,8 +61,11 @@ def summary(x_api_token: str | None = Header(default=None)):
             "WHERE v.complete=1 AND (portfolio_id, ts) IN (SELECT portfolio_id, MAX(ts) "
             "FROM valuations WHERE complete=1 GROUP BY portfolio_id))").fetchone()["s"]
         out["valuations_complete_only"] = True
-        row = conn.execute("SELECT value FROM risk_state WHERE key='global_stop'").fetchone()
-        out["global_stop"] = bool(row and json.loads(row["value"]).get("active"))
+        # Audyt v4 (V4-INFRA-2): global_stop czytany TA SAMA logika co broker
+        # (fail-closed v3 P0-6) — uszkodzony JSON / brak klucza 'active' /
+        # blad odczytu = STOP aktywny, nigdy False i nigdy HTTP 500.
+        import broker as _broker
+        out["global_stop"] = _broker.global_stop_active(conn)
         # status danych: świeżość cen per symbol + tryb wykonania (P0-2/P1-15)
         import config as _cfg
         import market_data as _md
@@ -151,7 +154,7 @@ def ranking(x_api_token: str | None = Header(default=None)):
         cur = conn.execute(
             "SELECT p.id, p.kind, p.family, p.name, p.initial_capital, "
             "(SELECT equity FROM valuations v WHERE v.portfolio_id=p.id "
-            "ORDER BY ts DESC LIMIT 1) AS equity, "
+            "AND v.complete=1 ORDER BY ts DESC LIMIT 1) AS equity, "
             "(SELECT COUNT(*) FROM trades t WHERE t.portfolio_id=p.id) AS trades "
             "FROM portfolios p")
         out = []
@@ -262,9 +265,12 @@ def equity_curve(portfolio_id: str = "main_core",
     _auth(x_api_token)
     conn = _conn()
     try:
+        # Audyt v4 (V4-INFRA-1): krzywa tylko z KOMPLETNYCH wycen — jak
+        # /api/summary i /api/portfolios (zasada P1-15); wycena czesciowa
+        # (complete=0) nie udaje punktu serii kapitalu.
         return _rows(conn.execute(
             "SELECT ts, equity, cash FROM valuations WHERE portfolio_id=? "
-            "ORDER BY ts", (portfolio_id,)))
+            "AND complete=1 ORDER BY ts", (portfolio_id,)))
     finally:
         conn.close()
 

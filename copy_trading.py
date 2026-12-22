@@ -434,6 +434,15 @@ def run_copy_cycle(conn, broker, prices, portfolio_id="main_copy", top_k=5):
         if p["side"] != "LONG":
             continue  # broker jest long-only; SHORT kopiujemy jako brak pozycji
         symbol = coin + "USDT"
+        # Audyt v4 (V4-INFRA-5): WERYFIKACJA SYMBOLU — kopiujemy tylko
+        # instrumenty z handlowego uniwersum systemu (config.CRYPTO_SYMBOLS).
+        # Wczesniej dowolny coin z Hyperliquid (np. memecoin bez pary USDT
+        # na docelowej gieldzie) przechodzil do zakupu, jesli tylko
+        # wywolujacy podal dla niego cene w `prices`.
+        if symbol not in config.CRYPTO_SYMBOLS:
+            log.warning("copy: pomijam niezweryfikowany symbol %s (coin %s)",
+                        symbol, coin)
+            continue
         a = agg.setdefault(symbol, {"target": 0.0, "contributors": []})
         a["target"] += equity * p["share"]
         a["contributors"].append((investor, p))
@@ -477,7 +486,12 @@ def run_copy_cycle(conn, broker, prices, portfolio_id="main_copy", top_k=5):
     # snapshotach tego cyklu. Błąd snapshotu albo zniknięcie inwestora
     # z rankingu = brak potwierdzenia = brak sprzedaży.
     holders = _copy_holders(conn, portfolio_id)
-    desired_symbols = {coin + "USDT" for (_, coin) in desired}
+    # Audyt v4 (V4-INFRA-6): tylko LONG-i trzymaja skopiowana pozycje.
+    # SHORT inwestora = brak pozycji dlugiej (broker long-only), wiec
+    # odwrocenie LONG->SHORT MUSI pozwolic zamknac skopiowanego longa —
+    # wczesniej SHORT tez blokowal zamkniecie przez desired_symbols.
+    desired_symbols = {coin + "USDT" for (_, coin), p in desired.items()
+                       if p["side"] == "LONG"}
     for symbol in list(open_copies):
         if symbol in desired_symbols:
             continue  # co najmniej jeden inwestor nadal trzyma ten symbol
