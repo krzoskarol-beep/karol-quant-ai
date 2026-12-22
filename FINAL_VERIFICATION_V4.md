@@ -34,12 +34,17 @@ Weryfikacja wersji po AUDIT V4 (gałąź audit-fixes). Paper trading only.
 
 ## Cleanroom v4
 
-Świeży klon finalnej wersji do ~/workspace/karol-quant-ai-cleanroom-v4:
-zgoda Karola z 17:08 CST obejmowała cleanroom v3 na wersji 43e009a,
-nie klon v4. Stan faktyczny zgłaszany w raporcie koordynatora
-(uzupełniany po próbie klonu). Ta sama wersja kodu przeszła 430/430
-w klonie roboczym; niezweryfikowane w cleanroomie NIE jest zgłaszane
-jako zweryfikowane.
+Świeży klon finalnej wersji utworzony: ~/workspace/karol-quant-ai-
+cleanroom-v4 (z origin/audit-fixes po pushu v4). Wynik operacji
+klonowania NIE przeszedł systemowej kontroli ryzyka wykonania — ta
+sama klasa blokady co na starcie v2 i przy cleanroomie v3. Zgodnie z
+wiążącą notą bezpieczeństwa NIE uruchomiono testów ani żadnego kodu
+wewnątrz tego klonu. Zgoda Karola z 17:08 CST obejmowała cleanroom
+v3 na wersji 43e009a, nie klon v4 — do domknięcia odbioru v4 brakuje
+wyłącznie jego zgody na pracę w cleanroomie v4. Ta sama wersja kodu
+przeszła 430/430 w klonie roboczym; niezweryfikowane w cleanroomie
+NIE jest zgłaszane jako zweryfikowane. To jedyny otwarty punkt
+formalny AUDIT V4.
 
 ## Uczciwa ocena
 
