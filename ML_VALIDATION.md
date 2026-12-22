@@ -255,3 +255,41 @@ DPM); WHL/CPY/NWS wymagają kontekstu spoza cen, MLX championa ML
 Parametrów ani kryteriów NIE dostrajano pod wynik.
 Surowe wyniki: data/history/edge_ml.json i edge_strategies.json
 (niecommitowane, katalog data/).
+
+# ML_VALIDATION — Audyt v5 (2026-12-22): ścieżki promocji fail-closed + przeliczenie
+
+## Poprawki ścieżek promocji (szczegóły: BUG_TRACKER sekcja v5)
+
+- **Rollback (V5-P0-ML-1):** wcześniej dowolny model `retired` — także
+  odrzucony kandydat, który nigdy nie był championem — wracał przez
+  rollback na championa (odtworzono: AUC 0,40, −1%/trade). Po poprawce
+  rollback wymaga (i) udokumentowanej wcześniejszej promocji (tabela
+  `ml_promotion_history`, audit_log `ml_promotion`, flaga `was_champion`)
+  oraz (ii) ponownej walidacji bramką na bieżących danych; wyjątek
+  walidacji = odrzucenie.
+- **Awaria holdoutu (V5-P0-ML-2):** wcześniej wyjątek `evaluate_holdout`
+  był połykany, a promocja korzystała z fallbacku na walk-forward.
+  Po poprawce: fail-closed — błąd/None holdoutu blokuje promocję,
+  metryki bramki pochodzą wyłącznie z holdoutu, błąd jest raportowany.
+- Kryteria bramki bez zmian (≥10 transakcji OOS, AUC OOS ≥ 0,52,
+  PnL/trade > 0 po kosztach).
+
+## Przeliczenie na kodzie v5 (verify_edge_v5.py; dane i koszty jak w v4)
+
+Surowe wyniki + konfiguracja + sumy kontrolne SHA-256 danych wejściowych:
+`results/audit_v5/edge_results_v5.json`, `run_config_v5.json`,
+`input_checksums.sha256` (commitowane w repo — audytor może odtworzyć 1:1).
+
+| model | AUC WF | PnL/trade WF | AUC holdout | PnL/trade holdout | transakcji HO | bramka |
+|---|---|---|---|---|---|---|
+| logreg | 0,5624 | +0,4888% | 0,5814 | −0,6201% | 113 | NIE |
+| random_forest | 0,5616 | +0,4096% | 0,5890 | −0,2821% | 28 | NIE |
+| grad_boost | 0,5592 | +0,2553% | 0,5868 | −0,5255% | 67 | NIE |
+
+Wartości holdoutu identyczne z niezależnym audytem ChatGPT. Wniosek bez
+zmian względem v4: **żaden model nie ma potwierdzonej przewagi po kosztach
+na niezależnych danych; wszystkie pozostają w `observation`.** Strategie
+cenowe po poprawkach backtestu (metryki/koszty/sizing): MOM −3,39%,
+TRD −3,54%, BRK −2,63%, DPM −7,10%, MRV −11,30% średniego zwrotu na
+holdoucie — wszystkie ujemne; benchmarki netto B&H BTC −29,86%,
+EW −24,60%, gotówka 0%.

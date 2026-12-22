@@ -33,6 +33,23 @@ KRAKEN_PAIRS = {"BTCUSDT": "XBTUSD", "ETHUSDT": "ETHUSD", "SOLUSDT": "SOLUSD",
                 "XRPUSDT": "XRPUSD", "DOGEUSDT": "DOGEUSD", "ADAUSDT": "ADAUSD",
                 "LINKUSDT": "LINKUSD", "AVAXUSDT": "AVAXUSD"}
 
+# Audyt v5 (P0): dopuszczalne klucze `result` odpowiedzi Krakena dla danego
+# symbolu. Kraken zwraca książkę pod KANONICZNĄ nazwą pary (np. XXBTZUSD
+# dla XBTUSD, XETHZUSD dla ETHUSD), a niekoniecznie pod nazwą zapytaną —
+# obie formy są poprawne, ale WYŁĄCZNIE dla właściwego symbolu. Klucz
+# spoza tego zbioru = cudza książka (np. XETHZUSD przy zapytaniu o BTC)
+# i pobranie musi zostać odrzucone, nigdy użyte.
+KRAKEN_RESULT_PAIRS = {
+    "BTCUSDT": ("XBTUSD", "XXBTZUSD"),
+    "ETHUSDT": ("ETHUSD", "XETHZUSD"),
+    "SOLUSDT": ("SOLUSD",),
+    "XRPUSDT": ("XRPUSD", "XXRPZUSD"),
+    "DOGEUSDT": ("DOGEUSD", "XDGUSD", "XXDGZUSD"),
+    "ADAUSDT": ("ADAUSD",),
+    "LINKUSDT": ("LINKUSD",),
+    "AVAXUSDT": ("AVAXUSD",),
+}
+
 
 def _get(url, params=None, timeout=config.REQUEST_TIMEOUT):
     r = _session.get(url, params=params, timeout=timeout)
@@ -76,10 +93,21 @@ def fetch_book(exchange, symbol, limit=100):
                  {"pair": pair, "count": limit})
         if not isinstance(d, dict) or d.get("error"):
             raise RuntimeError(f"kraken: {d.get('error') if isinstance(d, dict) else d}")
-        if not d.get("result"):
+        if not d.get("result") or not isinstance(d.get("result"), dict):
             raise ValueError(f"kraken: pusta odpowiedź depth dla {symbol}")
-        book = next(iter(d["result"].values()))
-        if "bids" not in book or "asks" not in book:
+        # Audyt v5 (P0): NIE bierzemy pierwszego elementu `result` —
+        # wybieramy wyłącznie wpis, którego para odpowiada zapytanemu
+        # symbolowi. Brak takiego wpisu = odrzucenie pobrania.
+        result = {str(k).upper(): v for k, v in d["result"].items()}
+        expected = KRAKEN_RESULT_PAIRS.get(symbol, (pair,))
+        returned_pair = next((p for p in expected if p in result), None)
+        if returned_pair is None:
+            raise ValueError(
+                f"kraken: niezgodność pary — zapytano {symbol} ({pair}), "
+                f"odpowiedź zawiera {sorted(result)}, oczekiwano jednej z "
+                f"{list(expected)}")
+        book = result[returned_pair]
+        if not isinstance(book, dict) or "bids" not in book or "asks" not in book:
             raise ValueError(f"kraken: odpowiedź depth bez bids/asks dla {symbol}")
         bids = _norm([(p, q) for p, q, *_ in book["bids"]])
         asks = _norm([(p, q) for p, q, *_ in book["asks"]])

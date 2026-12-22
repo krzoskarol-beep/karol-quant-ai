@@ -89,7 +89,8 @@ def test_zero_liquidity_rejected(pf, broker):
 
 def test_partial_fill_thin_book(pf, broker):
     import time
-    thin = {"exchange": "binance", "bids": [[99.0, 1.0]],
+    # audyt v5 (P0): książka musi nieść symbol i giełdę zgodne ze zleceniem
+    thin = {"exchange": "binance", "symbol": "BTCUSDT", "bids": [[99.0, 1.0]],
             "asks": [[101.0, 20.0]], "ts": int(time.time())}
     fills = broker.execute(pf, "BTCUSDT", "BUY", notional=10000, price=100,
                            decision_id="D-thin", reason="x",

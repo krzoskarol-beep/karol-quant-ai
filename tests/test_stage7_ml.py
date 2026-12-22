@@ -89,11 +89,17 @@ def test_predict_with_champion(conn):
 
 def _register_fake(conn, version, status, drift_alert):
     import json as _json
+    # Audyt v5, P0-1: model przywracany rollbackiem musi być
+    # UDOKUMENTOWANYM byłym championem (flaga was_champion) i przechodzić
+    # bramkę promocji — fixture niesie więc komplet metryk OOS
+    # (auc_oos >= 0,52, >= 10 transakcji, pnl_per_trade > 0).
     conn.execute(
         "INSERT INTO ml_models(version, model_type, status, metrics, trained_at)"
         " VALUES (?,?,?,?, strftime('%s','now'))",
         (version, "logreg", status,
-         _json.dumps({"pnl_per_trade": 0.001, "drift": {"drift_alert": drift_alert}})))
+         _json.dumps({"pnl_per_trade": 0.001, "auc_oos": 0.60, "trades": 50,
+                      "was_champion": True,
+                      "drift": {"drift_alert": drift_alert}})))
     conn.commit()
 
 

@@ -68,15 +68,29 @@ def _book_mismatch(book, symbol, exchange):
       walutę kwotowaną (BTCUSDT = BTC kwotowany w USDT; BTCUSDC to inny
       instrument kwotowania), więc równość symboli pokrywa oba,
     - giełda książki == giełda zlecenia.
-    Brak zgodności = odrzucenie zlecenia, bez żadnego fallbacku."""
+    Brak zgodności = odrzucenie zlecenia, bez żadnego fallbacku.
+
+    Audyt v5 (P0): BRAK pola też jest odrzuceniem. W v4 warunek
+    `is not None and !=` przepuszczał książkę bez symbolu albo bez
+    giełdy (brak klucza / None / pusta wartość) — książka, której
+    pochodzenia nie da się zweryfikować, nie może wykonać zlecenia.
+    Dotyczy to każdej książki trafiającej do execute(): przekazanej
+    jawnie i pochodzącej od book providera (obie ścieżki przechodzą
+    przez to sprawdzenie)."""
     if not isinstance(book, dict):
         return f"książka nie jest słownikiem: {type(book).__name__}"
     book_symbol = book.get("symbol")
-    if book_symbol is not None and book_symbol != symbol:
+    if not isinstance(book_symbol, str) or not book_symbol.strip():
+        return (f"książka bez symbolu — odrzucenie zlecenia {symbol} "
+                f"na {exchange}")
+    if book_symbol != symbol:
         return (f"niezgodność książki: symbol książki {book_symbol} "
                 f"!= symbol zlecenia {symbol}")
     book_exchange = book.get("exchange")
-    if book_exchange is not None and book_exchange != exchange:
+    if not isinstance(book_exchange, str) or not book_exchange.strip():
+        return (f"książka bez giełdy — odrzucenie zlecenia {symbol} "
+                f"na {exchange}")
+    if book_exchange != exchange:
         return (f"niezgodność książki: giełda książki {book_exchange} "
                 f"!= giełda zlecenia {exchange}")
     return None

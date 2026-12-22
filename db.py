@@ -283,6 +283,12 @@ CREATE TABLE IF NOT EXISTS ml_models (
     train_rows INTEGER,
     artifact_path TEXT
 );
+CREATE TABLE IF NOT EXISTS ml_promotion_history (
+    version TEXT NOT NULL,          -- audyt v5, P0-1: ślad faktycznych promocji na championa (dowód dla rollbacku)
+    promoted_at INTEGER NOT NULL,
+    source TEXT,
+    detail TEXT
+);
 CREATE TABLE IF NOT EXISTS lessons (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL,             -- missed_opportunity | premature_sell | cost | protection | other

@@ -1,0 +1,77 @@
+{
+ "run_config": {
+  "fee_rate": 0.001,
+  "slippage_rate": 0.0005,
+  "per_side_cost_rate": 0.0015,
+  "round_trip_cost": 0.003,
+  "max_position_pct": 0.25,
+  "strategy_symbols": [
+   "BTCUSDT",
+   "ETHUSDT",
+   "SOLUSDT"
+  ],
+  "strategy_families": [
+   "MOM",
+   "TRD",
+   "MRV",
+   "BRK",
+   "DPM"
+  ],
+  "strategy_params_variant_idx": 4,
+  "holdout_fraction": 0.15,
+  "promotion_gate": ">=10 transakcji OOS, AUC OOS >= 0.52, PnL/trade > 0 po kosztach (bez zmian od v3)"
+ },
+ "input_checksums_sha256": {
+  "ADAUSDT_1h.csv": "a6e04fbd5dfa3ef1cf98375f8f5da74e4d7091959ccaccd3033af66b58481da9",
+  "AVAXUSDT_1h.csv": "e41c805247d1357349fddc7a9c2f517d19842e41e568662603cf02ea97efde31",
+  "BTCUSDT_1h.csv": "1fe2f7c539add0cd8239db8dedc091c2d851933f883f6daeffdf1f9d351c7480",
+  "DOGEUSDT_1h.csv": "05e56aaa5eea33f781c4d637cfbf81588b3c7d7b4e6298151ac2e28c24fcc23a",
+  "ETHUSDT_1h.csv": "c696d218827bc5c635ca1073a19a049ce95ac46634f35e49fe2e1d1e3c0f6cb5",
+  "LINKUSDT_1h.csv": "d3ac6fd4e0c4a8133cbb729e8cbb8e9d4153606cdaa458bca41a399ab0bf394f",
+  "SOLUSDT_1h.csv": "782162a2f8600299dfb932be4458e4871198807b8739ef29ef7e411044e1c140",
+  "XRPUSDT_1h.csv": "60690f4b8e96ea486b86297da47720aa7b4aa86488a50d8f36601d6cdc70c343"
+ },
+ "symbols": {
+  "BTCUSDT": {
+   "candles": 26299,
+   "from_ts": 1703221200,
+   "to_ts": 1797894000
+  },
+  "ETHUSDT": {
+   "candles": 26299,
+   "from_ts": 1703221200,
+   "to_ts": 1797894000
+  },
+  "SOLUSDT": {
+   "candles": 26299,
+   "from_ts": 1703221200,
+   "to_ts": 1797894000
+  },
+  "XRPUSDT": {
+   "candles": 26299,
+   "from_ts": 1703221200,
+   "to_ts": 1797894000
+  },
+  "DOGEUSDT": {
+   "candles": 26299,
+   "from_ts": 1703221200,
+   "to_ts": 1797894000
+  },
+  "ADAUSDT": {
+   "candles": 26299,
+   "from_ts": 1703221200,
+   "to_ts": 1797894000
+  },
+  "LINKUSDT": {
+   "candles": 26299,
+   "from_ts": 1703221200,
+   "to_ts": 1797894000
+  },
+  "AVAXUSDT": {
+   "candles": 26299,
+   "from_ts": 1703221200,
+   "to_ts": 1797894000
+  }
+ },
+ "git_head_at_run": "b746b7eec0ed1613a45ef8f00f5e8c3e7b50c85e"
+}

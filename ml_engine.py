@@ -21,6 +21,12 @@ Zastępuje pojedynczą regresję logistyczną systemem porównawczym:
 - Audyt v3 (P8): awans na championa (także pierwszego modelu) wymaga
   auc_oos >= 0.52 ORAZ pnl_per_trade > 0 (po kosztach) na danych OOS;
   model niespełniający warunków trafia do statusu 'observation'.
+- Audyt v5 (P0): (1) rollback przywraca na championa WYŁĄCZNIE model
+  z udokumentowaną wcześniejszą promocją (tabela ml_promotion_history /
+  audit_log 'ml_promotion' / flaga was_champion w metrykach), który
+  PONOWNIE przechodzi bramkę promocji na bieżących danych; (2) promocja
+  jest fail-closed względem holdoutu — wyjątek albo brak wyniku
+  evaluate_holdout BLOKUJE awans, nie ma awansu z samego walk-forward.
 - Walk-forward validation (okno rosnące), kalibracja prawdopodobieństw,
   wykrywanie overfittingu (luka train vs OOS), concept drift (PSI cech).
 - Champion/challenger: najlepszy kandydat wg walk-forward PnL netto zostaje
@@ -551,6 +557,84 @@ def current_champion(conn):
     return dict(row) if row else None
 
 
+# --------------------------------------- historia promocji (audyt v5, P0-1)
+def _ensure_promotion_history(conn):
+    """Tabela śladu promocji: kto i kiedy FAKTYCZNIE był championem.
+    Tworzona leniwie (IF NOT EXISTS), żeby istniejące bazy bez migracji
+    też miały ślad od pierwszej promocji po poprawce."""
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS ml_promotion_history ("
+        " version TEXT NOT NULL, promoted_at INTEGER NOT NULL,"
+        " source TEXT, detail TEXT)")
+    conn.commit()
+
+
+def _record_promotion(conn, version, source, detail=None):
+    """Zapisuje udokumentowaną promocję modelu na championa: wiersz
+    w ml_promotion_history, wpis audit_log 'ml_promotion' oraz flaga
+    was_champion w metrykach modelu. To jest ślad wymagany później
+    przez rollback (audyt v5, P0-1, warunek (i))."""
+    _ensure_promotion_history(conn)
+    conn.execute(
+        "INSERT INTO ml_promotion_history(version, promoted_at, source,"
+        " detail) VALUES (?,?,?,?)",
+        (version, db.now(), source,
+         json.dumps(detail or {}, ensure_ascii=False)))
+    row = conn.execute("SELECT metrics FROM ml_models WHERE version=?",
+                       (version,)).fetchone()
+    if row is not None:
+        try:
+            metrics = json.loads(row["metrics"] or "{}")
+        except Exception:
+            metrics = {}
+        metrics["was_champion"] = True
+        metrics["promotion_source"] = source
+        conn.execute("UPDATE ml_models SET metrics=? WHERE version=?",
+                     (json.dumps(metrics), version))
+    conn.commit()
+    db.log_audit(conn, "ml_promotion", True,
+                 {"version": version, "promoted": True, "source": source})
+
+
+def _was_champion(conn, row):
+    """Czy model ma UDOKUMENTOWANĄ wcześniejszą promocję (audyt v5,
+    P0-1, warunek (i)): wpis w ml_promotion_history, wpis audit_log
+    'ml_promotion'/'ml_rollback' wskazujący tę wersję albo flaga
+    was_champion/promoted w jego metrykach. Sam status 'retired'
+    NIE jest dowodem — train_candidates nadaje 'retired' także
+    kandydatom, którzy nigdy nie byli championami."""
+    version = row["version"]
+    try:
+        metrics = json.loads(row.get("metrics") or "{}")
+    except Exception:
+        metrics = {}
+    if metrics.get("was_champion") is True or metrics.get("promoted") is True:
+        return True
+    _ensure_promotion_history(conn)
+    hit = conn.execute(
+        "SELECT 1 FROM ml_promotion_history WHERE version=? LIMIT 1",
+        (version,)).fetchone()
+    if hit:
+        return True
+    for arow in conn.execute(
+            "SELECT detail FROM audit_log WHERE kind IN"
+            " ('ml_promotion', 'ml_rollback', 'ml_training')").fetchall():
+        try:
+            detail = json.loads(arow["detail"] or "{}")
+        except Exception:
+            continue
+        if not isinstance(detail, dict):
+            continue
+        if detail.get("version") == version and detail.get("promoted"):
+            return True
+        if detail.get("challenger_version") == version \
+                and detail.get("promoted"):
+            return True
+        if detail.get("to") == version:  # wcześniejszy udany rollback
+            return True
+    return False
+
+
 def train_candidates(conn, frames, force=False):
     """Trenuje kandydatów na pooled danych wszystkich symboli, ocenia
     walk-forward, wybiera challengera i ewentualnie awansuje na championa.
@@ -626,6 +710,7 @@ def train_candidates(conn, frames, force=False):
     # sprzed holdoutu — patrz evaluate_holdout); holdout NIE wpływa na
     # wybór challengera, ale (audyt v3, P8) jest podstawą bramki promocji
     holdouts = {}
+    holdout_errors = {}
     for name in ok_models:
         try:
             if name == "ensemble":
@@ -635,8 +720,11 @@ def train_candidates(conn, frames, force=False):
                     frames, lambda: EnsembleModel(ectors))
             else:
                 holdouts[name] = evaluate_holdout(frames, candidate_models()[name])
-        except Exception:
+        except Exception as e:
+            # audyt v5, P0-2: awaria holdoutu NIE jest połykana w ciszy —
+            # jest zapamiętywana i BLOKUJE promocję (fail-closed poniżej)
             holdouts[name] = None
+            holdout_errors[name] = str(e)[:200]
     stamp = time.strftime("%Y%m%dT%H%M%S", time.gmtime())
     champ = current_champion(conn)
     report = {"trained": True, "rows": int(len(y)), "models": results,
@@ -657,21 +745,40 @@ def train_candidates(conn, frames, force=False):
             report["challenger_version"] = version
     # awans (audyt v3, P8): bramka _promotion_decision obowiązuje ZAWSZE,
     # także bez championa (w v2 brak championa = awans automatyczny).
-    # Metryki bramki pochodzą z NIEZALEŻNEGO HOLDOUTU challengera, gdy jest
-    # dostępny (auc_oos i pnl_per_trade z tego samego zbioru OOS), inaczej
-    # z walk-forward OOS. Dla championa porównujemy jego metryki holdoutu
-    # (gdy zapisane), inaczej jego metryki walk-forward.
+    # Metryki bramki pochodzą WYŁĄCZNIE z NIEZALEŻNEGO HOLDOUTU
+    # challengera (auc_oos i pnl_per_trade z tego samego zbioru OOS).
+    # Audyt v5, P0-2 (fail-closed): gdy evaluate_holdout padł (wyjątek)
+    # albo nie dał wyniku (None), promocja jest ZABLOKOWANA — wcześniejszy
+    # fallback na walk-forward pozwalał awansować model bez niezależnej
+    # walidacji po zasymulowanej awarii holdoutu. Dla championa
+    # porównujemy jego metryki holdoutu (gdy zapisane), inaczej jego
+    # metryki walk-forward.
     best_holdout = holdouts.get(best)
+    holdout_error = holdout_errors.get(best)
     if best_holdout is not None:
         promo_metrics, promo_source = best_holdout, "holdout"
+        champ_promo = None
+        if champ is not None:
+            cm = json.loads(champ["metrics"] or "{}")
+            champ_promo = cm.get("holdout") if isinstance(cm.get("holdout"), dict) \
+                else cm
+        promote, decision_reason = _promotion_decision(champ_promo,
+                                                       promo_metrics)
     else:
-        promo_metrics, promo_source = ok_models[best], "walk_forward"
-    champ_promo = None
-    if champ is not None:
-        cm = json.loads(champ["metrics"] or "{}")
-        champ_promo = cm.get("holdout") if isinstance(cm.get("holdout"), dict) \
-            else cm
-    promote, decision_reason = _promotion_decision(champ_promo, promo_metrics)
+        promo_metrics, promo_source = None, "holdout_unavailable"
+        promote = False
+        if holdout_error:
+            decision_reason = (
+                "odrzucony (fail-closed, audyt v5 P0-2): evaluate_holdout "
+                f"challengera zakończył się błędem: {holdout_error} — "
+                "promocja bez niezależnego holdoutu zablokowana; "
+                "sam walk-forward nie wystarcza")
+        else:
+            decision_reason = (
+                "odrzucony (fail-closed, audyt v5 P0-2): evaluate_holdout "
+                "challengera nie dał wyniku (None) — promocja bez "
+                "niezależnego holdoutu zablokowana; sam walk-forward "
+                "nie wystarcza")
     if promote:
         reason = decision_reason
     elif champ is not None:
@@ -683,6 +790,10 @@ def train_candidates(conn, frames, force=False):
         conn.execute("UPDATE ml_models SET status='champion' WHERE version=?",
                      (report["challenger_version"],))
         conn.commit()
+        # audyt v5, P0-1: promocja zostawia udokumentowany ślad —
+        # bez niego późniejszy rollback tego modelu będzie odrzucony
+        _record_promotion(conn, report["challenger_version"],
+                          "train_candidates", {"reason": reason})
         challenger_status = "champion"
     else:
         # model niespełniający bramki NIE zostaje challengerem do awansu:
@@ -696,9 +807,12 @@ def train_candidates(conn, frames, force=False):
     report["challenger_rejected_reason"] = None if promote else reason
     report["challenger_status"] = challenger_status
     report["promotion_metrics_source"] = promo_source
-    report["promotion_metrics"] = {k: promo_metrics.get(k)
-                                    for k in ("auc_oos", "pnl_per_trade",
-                                              "trades")}
+    report["holdout_error"] = holdout_error
+    report["promotion_metrics"] = (
+        {k: promo_metrics.get(k) for k in ("auc_oos", "pnl_per_trade",
+                                           "trades")}
+        if promo_metrics else {"auc_oos": None, "pnl_per_trade": None,
+                               "trades": None})
     db.log_audit(conn, "ml_training", True,
                  {"challenger": best, "promoted": promote,
                   "challenger_status": challenger_status,
@@ -707,28 +821,112 @@ def train_candidates(conn, frames, force=False):
     return report
 
 
-def rollback(conn):
-    """Przywraca poprzedniego championa (najnowszy retired z najlepszym PnL),
-    gdy bieżący champion ma alert dryfu w metrykach. Zwraca info albo None."""
+def _rollback_validation(row, frames):
+    """Metryki do ponownej walidacji kandydata rollbacku (audyt v5, P0-1).
+
+    Gdy podano frames: ŚWIEŻY evaluate_holdout dla typu modelu kandydata
+    na bieżących danych; wyjątek propaguje do wywołującego (fail-closed),
+    a None oznacza brak walidacji. Bez frames: zapisane metryki OOS
+    modelu — preferowany jest jego holdout, inaczej metryki główne
+    (ten sam układ, na którym zapadła decyzja o jego promocji).
+    Zwraca (metryki, źródło)."""
+    if frames is not None:
+        mtype = row["model_type"]
+        ctors = candidate_models()
+        if mtype == "ensemble":
+            member_ctors = [(k, ctors[k]) for k in ctors]
+            ctor = lambda: EnsembleModel(member_ctors)  # noqa: E731
+        elif mtype in ctors:
+            ctor = ctors[mtype]
+        else:
+            return None, f"brak konstruktora modelu typu {mtype}"
+        ho = evaluate_holdout(frames, ctor)
+        if ho is None:
+            return None, "evaluate_holdout nie dał wyniku (None)"
+        return ho, "holdout (świeża walidacja na bieżących danych)"
+    try:
+        metrics = json.loads(row.get("metrics") or "{}")
+    except Exception:
+        metrics = {}
+    ho = metrics.get("holdout")
+    if isinstance(ho, dict):
+        return ho, "holdout (metryki zapisane)"
+    return metrics, "metryki OOS (zapisane)"
+
+
+def rollback(conn, frames=None):
+    """Przywraca poprzedniego championa, gdy bieżący champion ma alert
+    dryfu w metrykach. Zwraca info albo None.
+
+    Audyt v5, P0-1: wcześniej rollback brał NAJNOWSZY model 'retired'
+    bez żadnej weryfikacji — a 'retired' dostają też kandydaci, którzy
+    nigdy nie byli championami, więc championem został m.in. model
+    z auc_oos 0,40 i pnl_per_trade -1%. Teraz kandydat musi spełnić
+    OBA warunki:
+      (i) udokumentowana wcześniejsza promocja (_was_champion),
+      (ii) ponowna walidacja tą samą bramką promocji
+           (_promotion_decision na bieżących danych: świeży holdout,
+           gdy podano frames, inaczej zapisane metryki OOS) —
+           awaria walidacji odrzuca kandydata (fail-closed).
+    Kandydaci są sprawdzani od najnowszego; pierwszy spełniający oba
+    warunki zostaje championem. Gdy żaden nie spełnia — rollback
+    odrzucony, bieżący champion zostaje, kandydaci bez zmian."""
     champ = current_champion(conn)
     if not champ:
         return None
     metrics = json.loads(champ["metrics"] or "{}")
     if not (metrics.get("drift") or {}).get("drift_alert"):
         return {"rolled_back": False, "reason": "brak alertu dryfu u championa"}
-    rows = conn.execute("SELECT * FROM ml_models WHERE status='retired' "
-                        "ORDER BY trained_at DESC").fetchall()
+    rows = conn.execute("SELECT * FROM ml_models WHERE status IN"
+                        " ('retired', 'observation')"
+                        " ORDER BY trained_at DESC").fetchall()
     if not rows:
         return {"rolled_back": False, "reason": "brak poprzedniego modelu"}
-    prev = dict(rows[0])
-    conn.execute("UPDATE ml_models SET status='retired' WHERE version=?",
-                 (champ["version"],))
-    conn.execute("UPDATE ml_models SET status='champion' WHERE version=?",
-                 (prev["version"],))
-    conn.commit()
-    db.log_audit(conn, "ml_rollback", True,
-                 {"from": champ["version"], "to": prev["version"]})
-    return {"rolled_back": True, "from": champ["version"], "to": prev["version"]}
+    rejected = []
+    for row in rows:
+        cand = dict(row)
+        version = cand["version"]
+        if not _was_champion(conn, cand):
+            rejected.append(
+                {"version": version,
+                 "reason": "brak udokumentowanej wcześniejszej promocji"
+                           " (model nigdy nie był championem)"})
+            continue
+        try:
+            val_metrics, val_source = _rollback_validation(cand, frames)
+        except Exception as e:
+            rejected.append(
+                {"version": version,
+                 "reason": f"awaria ponownej walidacji (fail-closed): {e}"})
+            continue
+        if val_metrics is None:
+            rejected.append({"version": version,
+                             "reason": f"brak ponownej walidacji: {val_source}"})
+            continue
+        ok, why = _promotion_decision(None, val_metrics)
+        if not ok:
+            rejected.append({"version": version,
+                             "reason": f"ponowna walidacja [{val_source}]: {why}"})
+            continue
+        conn.execute("UPDATE ml_models SET status='retired' WHERE version=?",
+                     (champ["version"],))
+        conn.execute("UPDATE ml_models SET status='champion' WHERE version=?",
+                     (version,))
+        conn.commit()
+        _record_promotion(conn, version, "rollback",
+                          {"from": champ["version"]})
+        db.log_audit(conn, "ml_rollback", True,
+                     {"from": champ["version"], "to": version,
+                      "validation_source": val_source})
+        return {"rolled_back": True, "from": champ["version"], "to": version,
+                "validation_source": val_source, "rejected": rejected}
+    reason = ("rollback odrzucony: żaden kandydat nie spełnia warunków"
+              " audytu v5 P0-1 (udokumentowana wcześniejsza promocja +"
+              " ponowna walidacja bramką promocji)")
+    db.log_audit(conn, "ml_rollback", False,
+                 {"from": champ["version"], "reason": reason,
+                  "rejected": rejected})
+    return {"rolled_back": False, "reason": reason, "rejected": rejected}
 
 
 # ------------------------------------------------------------------ predykcja
