@@ -87,8 +87,9 @@ def test_equity_missing_price_no_avg_fallback(conn, broker, pf):
     assert val["complete"] is False
     assert val["missing"] == ["BTCUSDT"]
     assert val["stale"] is True
-    # equity NIE jest zawyżone o qty*avg_price (stary fallback ukrywał straty)
-    assert val["equity"] == pytest.approx(cash, abs=0.01)
+    # Audyt v6 (pkt 4): equity = None — wcześniej zwracano samą gotówkę
+    # (pozycja wyceniona na 0), co dawało fikcyjną stratę w raporcie.
+    assert val["equity"] is None
 
 
 def test_equity_uses_last_complete_valuation_when_stale(conn, broker, pf):
@@ -98,7 +99,10 @@ def test_equity_uses_last_complete_valuation_when_stale(conn, broker, pf):
     assert snap["complete"] is True
     val = broker.equity(pf, {})  # teraz brak ceny
     assert val["complete"] is False and val["stale"] is True
-    assert val["equity"] == pytest.approx(snap["equity"], abs=0.01)
+    # Audyt v6 (pkt 4): bieżące equity = None; ostatnia kompletna wycena
+    # tylko jako last_complete_equity (nie jako bieżąca liczba).
+    assert val["equity"] is None
+    assert val["last_complete_equity"] == pytest.approx(snap["equity"], abs=0.01)
     assert val["as_of"] is not None
 
 

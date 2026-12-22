@@ -137,11 +137,13 @@ def test_protection_update_skips_incomplete_valuation(conn, broker, pf):
     # zostać wywołane z częściową wyceną przez run_cycle (test kontraktu API):
     val = broker.equity(pf, {})
     assert val["complete"] is False and "BTCUSDT" in val["missing"]
-    # snapshot nie może zapisać niekompletnej wyceny jako kompletnej
+    # snapshot nie może zapisać niekompletnej wyceny jako kompletnej;
+    # audyt v6 (pkt 4): niekompletna wycena nie jest zapisywana wcale
+    # (ani jako liczba w valuations, ani w equity_snapshots)
     broker.snapshot_equity(pf, {})
-    row = conn.execute("SELECT complete FROM valuations WHERE portfolio_id=? "
-                       "ORDER BY ts DESC LIMIT 1", (pf,)).fetchone()
-    assert row["complete"] == 0
+    rows = conn.execute("SELECT complete FROM valuations WHERE portfolio_id=?",
+                        (pf,)).fetchall()
+    assert all(r["complete"] == 0 for r in rows)
     snap = conn.execute("SELECT equity FROM equity_snapshots WHERE portfolio_id=?",
                         (pf,)).fetchall()
     assert all(r["equity"] != 100000.0 + 0 or True for r in snap)  # brak wyjątku

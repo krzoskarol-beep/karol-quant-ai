@@ -34,6 +34,9 @@ BASE_RISK = {"max_position_pct": 0.20, "stop_loss_pct": 0.08,
 def _variant_params(code, idx):
     """Deterministyczna parametryzacja wariantu wewnątrz rodziny (idx 0..9)."""
     j = idx  # 0..9
+    if code == "DEF":
+        # rodzina defensywna nie ma 10 wariantów labu — jedna parametryzacja
+        return defensive_params()
     common = {"symbol_pool": config.CRYPTO_SYMBOLS[: 3 + (j % 6)]}
     if code == "MOM":
         return {**common, "ema_fast": 5 + j, "ema_slow": 20 + 3 * j,
@@ -66,6 +69,55 @@ def _variant_params(code, idx):
             else [("TRD", 0.5), ("WHL", 0.25), ("NWS", 0.25)],
             "agree_min": 1 + (j % 2), "ema_fast": 8 + j, "ema_slow": 24 + 2 * j,
             "rsi_buy": 30 + j, "donchian": 18 + j, "vol_spike": 2.0 + 0.2 * j}
+
+
+def defensive_params():
+    """Parametry rodziny DEF (Cash / Defensive) — audyt v6 pkt 1.
+
+    OSOBNA parametryzacja, NIE _variant_params("MRV", ...): DEF nie jest
+    wariantem Mean Reversion. Logika (patrz _def_signal): kupowanie
+    głębokich dołków WYŁĄCZNIE wewnątrz długoterminowego trendu
+    wzrostowego, przy niskiej zmienności; wyjście przy umiarkowanym
+    odbiciu albo po czasie (max_hold_hours egzekwowane w portfolios).
+    """
+    return {"symbol_pool": ["BTCUSDT", "ETHUSDT"],  # tylko najbardziej płynne
+            "rsi_buy": 28.0,        # głębokie wyprzedanie (MRV kupuje już ~<41)
+            "rsi_exit": 55.0,       # umiarkowane odbicie = wyjście
+            "atr_pct_max": 0.035,   # bramka zmienności: ATR/cena > 3,5% = zakaz handlu
+            "trend_ema": 200,       # cena musi być nad długą średnią (kolumna ema_200)
+            "max_hold_hours": 72}   # wyjście po czasie: 3 doby
+
+
+def _def_signal(params, df, r, ev):
+    """Sygnał DEF: jakość ponad częstotliwość. Zwraca (action, conf, ev)."""
+    close = float(r["close"])
+    rsi = float(r["rsi"]) if r["rsi"] is not None else 50.0
+    atr_pct = (float(r["atr"] or 0.0) / close) if close > 0 else 0.0
+    ema_long = float(r["ema_200"])
+    ema_long_prev = float(df["ema_200"].iloc[-11]) if len(df) > 11 else ema_long
+    ev.update({"rsi": rsi, "atr_pct": atr_pct, "ema_200": ema_long,
+               "family": "DEF"})
+    # 1) BRAMKA ZMIENNOŚCI: wysoka zmienność = brak handlu w ogóle (HOLD).
+    #    MRV w tych samych warunkach kupuje spadek — DEF trzyma gotówkę.
+    if atr_pct > float(params.get("atr_pct_max", 0.035)):
+        ev["reason"] = "volatility_gate"
+        return "HOLD", 0.3, ev
+    # 2) WYJŚCIE przy umiarkowanym odbiciu (RSI z powrotem ponad próg
+    #    albo cena z powrotem nad średnią Bollingera). Wyjście po czasie
+    #    obsługuje warstwa portfela (zna opened_at pozycji).
+    if rsi >= float(params.get("rsi_exit", 55.0)) or close >= float(r["bb_mid"]):
+        ev["reason"] = "moderate_rebound_exit"
+        return "SELL", 0.55, ev
+    # 3) WEJŚCIE tylko przy JEDNOCZESNYM: głębokim wyprzedaniu (RSI)
+    #    i cenie nad długą średnią przy średniej nierosnącej w dół
+    #    (dołek w trendzie wzrostowym, NIE łapanie spadającego noża).
+    trend_up = close > ema_long and ema_long >= ema_long_prev
+    ev["trend_up"] = bool(trend_up)
+    if trend_up and rsi <= float(params.get("rsi_buy", 28.0)):
+        ev["reason"] = "deep_dip_in_uptrend"
+        return "BUY", 0.55 + min(0.25, (float(params.get("rsi_buy", 28.0)) - rsi) / 100.0), ev
+    ev["reason"] = "no_quality_setup"
+    return "HOLD", 0.3, ev
 
 
 def variant_defs():
@@ -108,6 +160,9 @@ def signal_for(code, params, df, context=None):
     prev = df.iloc[-2]
     close = float(r["close"])
     ev = {"close": close}
+
+    if code == "DEF":
+        return _def_signal(params, df, r, ev)
 
     if code in ("MOM", "TRD", "HYB"):
         ef = indicators.ema(df["close"], params.get("ema_fast", 9))

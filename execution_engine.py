@@ -22,6 +22,7 @@ import requests
 
 import config
 import data_quality
+import precision as precision_mod
 from money import D, q_money, q_price, q_qty
 
 log = logging.getLogger("quant.execution")
@@ -141,7 +142,8 @@ def book_stats(book):
             "ask_depth_usd": sum(p * q for p, q in asks)}
 
 
-def plan_fills(book, side, notional=None, qty=None, exchange="binance"):
+def plan_fills(book, side, notional=None, qty=None, exchange="binance",
+               symbol=None):
     """Planuje realizacje zlecenia po poziomach książki.
 
     Zwraca {fills: [{qty, price, gross, fee, slippage}], status, vwap,
@@ -150,14 +152,26 @@ def plan_fills(book, side, notional=None, qty=None, exchange="binance"):
     Książka nieświeża albo uszkodzona (pusta, crossed, poziomy <= 0 / NaN,
     timestamp z przyszłości lub starszy niż TTL) => ValueError; planowanie
     na śmieciach jest gorsze niż brak planu (broker odrzuca wtedy zlecenie).
+
+    Audyt v6 (pkt 3): precyzja giełdy (precision.py) — cena każdego filla
+    jest normalizowana W DÓŁ do tick size symbolu, ilość W DÓŁ do step
+    size, a fill, który po normalizacji spada poniżej min_qty albo
+    min_notional symbolu, NIE powstaje (dust — np. resztka budżetu
+    0,00000008 ADA — jest odrzucany, nie wykonywany). Symbol: jawny
+    argument albo pole 'symbol' książki.
     """
     # Audyt v3 (P0-3): timestamp jest OBOWIĄZKOWY — książka z ts=0 albo
     # bez ts nie przechodzi już jako ok_no_timestamp.
     st = data_quality.validate_book(book, require_timestamp=True)
     if not st.ok:
         raise ValueError(f"plan_fills: książka odrzucona: {st.reason}")
+    symbol = symbol or (book.get("symbol") if isinstance(book, dict) else None)
+    prec = precision_mod.get_precision(symbol) if symbol \
+        else precision_mod.DEFAULT_USDT
     fee_rate = D(str(config.EXCHANGE_FEES.get(exchange, config.FEE_RATE)))
-    min_order = D(str(config.EXCHANGE_MIN_ORDER_USD.get(exchange, config.MIN_ORDER_USD)))
+    min_order = max(
+        D(str(config.EXCHANGE_MIN_ORDER_USD.get(exchange, config.MIN_ORDER_USD))),
+        D(prec.min_notional))
     latency_ms = config.EXECUTION_LATENCY_MS.get(exchange, 100)
     stats = book_stats(book)
     levels = book["asks"] if side == "BUY" else book["bids"]
@@ -172,13 +186,16 @@ def plan_fills(book, side, notional=None, qty=None, exchange="binance"):
             budget = D(notional)
         target_qty = D(qty) if qty is not None else None
         for price_s, avail in levels:
-            price, avail = D(str(price_s)), D(str(avail))
+            price = precision_mod.floor_to_tick(D(str(price_s)), prec)
+            avail = D(str(avail))
+            if price <= 0:
+                continue
+            limited_by_order = False  # take < avail, bo kończy się budżet/cel
             if target_qty is not None:
-                take = min(avail, target_qty - filled_qty)
-                if take <= 0:
+                take_raw = min(avail, target_qty - filled_qty)
+                if take_raw <= 0:
                     break
-                gross = q_money(take * price)
-                fee = q_money(gross * fee_rate)
+                limited_by_order = take_raw < avail
             else:
                 # ile możemy kupić na tym poziomie w ramach budżetu (z prowizją)
                 room = budget - spent
@@ -186,16 +203,33 @@ def plan_fills(book, side, notional=None, qty=None, exchange="binance"):
                     break
                 max_qty_by_budget = room / (price * (Decimal(1) + fee_rate)) \
                     if config.INCLUDE_FEE_IN_BUDGET else room / price
-                take = min(avail, max_qty_by_budget)
+                take_raw = min(avail, max_qty_by_budget)
+                if take_raw <= 0:
+                    break
+                limited_by_order = take_raw < avail
+            # V6: normalizacja do step size (w dół); resztka poniżej
+            # min_qty/min_notional NIE jest wykonywana jako dust.
+            take = precision_mod.floor_to_step(take_raw, prec)
+            if take <= 0:
+                if limited_by_order:
+                    break
+                continue
+            gross = q_money(take * price)
+            fee = q_money(gross * fee_rate)
+            if target_qty is None and config.INCLUDE_FEE_IN_BUDGET \
+                    and gross + fee > budget - spent:
+                take = precision_mod.floor_to_step(
+                    (budget - spent) / (price * (Decimal(1) + fee_rate)), prec)
                 if take <= 0:
                     break
                 gross = q_money(take * price)
                 fee = q_money(gross * fee_rate)
-                if config.INCLUDE_FEE_IN_BUDGET and gross + fee > room:
-                    take = q_qty(room / (price * (Decimal(1) + fee_rate)))
-                    gross = q_money(take * price)
-                    fee = q_money(gross * fee_rate)
-            if take <= 0:
+            ok, _why = precision_mod.fill_ok(take, price, prec)
+            if not ok:
+                # poziom-dust (cały poziom poniżej minimum) pomijamy;
+                # resztka ograniczona budżetem/celem kończy planowanie.
+                if limited_by_order:
+                    break
                 continue
             slip = q_money(abs(price - D(str(best))) * take) if best else D(0)
             fills.append({"qty": q_qty(take), "price": q_price(price),
@@ -213,12 +247,26 @@ def plan_fills(book, side, notional=None, qty=None, exchange="binance"):
         if target_qty is None:
             return {"fills": [], "status": "REJECTED", "reason": "brak qty/notional"}
         for price_s, avail in levels:
-            price, avail = D(str(price_s)), D(str(avail))
-            take = min(avail, target_qty - filled_qty)
-            if take <= 0:
+            price = precision_mod.floor_to_tick(D(str(price_s)), prec)
+            avail = D(str(avail))
+            if price <= 0:
+                continue
+            take_raw = min(avail, target_qty - filled_qty)
+            if take_raw <= 0:
                 break
+            # V6: normalizacja do step size (w dół) + minima jak po stronie BUY.
+            take = precision_mod.floor_to_step(take_raw, prec)
+            if take <= 0:
+                if take_raw < avail:
+                    break
+                continue
             gross = q_money(take * price)
             fee = q_money(gross * fee_rate)
+            ok, _why = precision_mod.fill_ok(take, price, prec)
+            if not ok:
+                if take_raw < avail:
+                    break
+                continue
             slip = q_money(abs(D(str(best)) - price) * take) if best else D(0)
             fills.append({"qty": q_qty(take), "price": q_price(price),
                           "gross": gross, "fee": fee, "slippage": slip})

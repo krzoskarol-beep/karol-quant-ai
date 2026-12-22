@@ -37,11 +37,14 @@ def compute_stats(conn, pid):
         dd = float(np.max((peak - eq) / np.maximum(peak, 1e-9)))
         rets = np.diff(eq) / np.maximum(eq[:-1], 1e-9)
     trades = conn.execute("SELECT * FROM trades WHERE portfolio_id=?", (pid,)).fetchall()
-    # PnL per zamknięta pozycja liczony uproszczony: suma SELL gross-fee minus koszt BUY proporcjonalnie
+    # Audyt v6 (pkt 2): `trades` z tabeli trades to WYKONANIA (fille), nie
+    # „transakcje zamknięte". Zamknięta transakcja = round-trip domknięty
+    # do zera (ledger.full_close_events). Liczba zdarzeń SELL jest osobną
+    # wielkością (sell_events) i NIE jest liczbą zamknięć ani wygranych.
     buys = sum(t["gross"] + t["fee"] for t in trades if t["side"] == "BUY")
     sells = sum(t["gross"] - t["fee"] for t in trades if t["side"] == "SELL")
     closed_pnl = sells - buys  # niedokładne przy otwartych pozycjach — korygowane equity
-    wins = sum(1 for t in trades if t["side"] == "SELL")
+    sell_events = sum(1 for t in trades if t["side"] == "SELL")
     sortino = 0.0
     sharpe = 0.0
     if len(rets) > 5 and np.std(rets) > 0:
@@ -54,10 +57,13 @@ def compute_stats(conn, pid):
         pf_factor = max(0.0, sells / buys)
     # Audyt v2 (P2-18): komplet metryk netto — Calmar, win rate (z FIFO
     # zamknięć), turnover, przedział ufności expectancy (normal approx).
+    # Audyt v6 (pkt 2): win rate / expectancy / CI liczone z W PEŁNI
+    # ZAMKNIĘTYCH transakcji (round-trip do zera), nie z każdego SELL-a.
     import ledger as _ledger
-    closed_pnls = _ledger.closed_trade_pnls(conn, pid)
+    closed_pnls = _ledger.closed_trade_pnls_full(conn, pid)
     n_closed = len(closed_pnls)
-    win_rate = (sum(1 for p in closed_pnls if p > 0) / n_closed) if n_closed else 0.0
+    wins = sum(1 for p in closed_pnls if p > 0)
+    win_rate = (wins / n_closed) if n_closed else 0.0
     expectancy = float(np.mean(closed_pnls)) if n_closed else 0.0
     if n_closed >= 2:
         se = float(np.std(closed_pnls, ddof=1)) / math.sqrt(n_closed)
@@ -66,7 +72,11 @@ def compute_stats(conn, pid):
         ci = (round(expectancy, 2), round(expectancy, 2))
     total_return = (float(net) / init) if init else 0.0
     calmar = round(total_return / dd, 3) if dd > 1e-9 else 0.0
-    stats = {"trades": len(trades), "closed_trades": wins, "net_pnl": round(float(net), 2),
+    # "trades" zostaje jako alias zgodności (rankingi/readiness używają go
+    # jako miary aktywności = liczby wykonań); jawne nazwy v6 obok.
+    stats = {"trades": len(trades), "executions": len(trades),
+             "sell_events": sell_events, "closed_trades": n_closed,
+             "net_pnl": round(float(net), 2),
              "max_drawdown": round(dd, 4), "sortino": round(sortino, 3),
              "sharpe": round(sharpe, 3), "profit_factor": round(pf_factor, 3),
              "fees_paid": round(fees, 2),

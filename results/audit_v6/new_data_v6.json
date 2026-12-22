@@ -1,0 +1,258 @@
+{
+ "audit": "v6",
+ "ml_new_data": {
+  "logreg": {
+   "auc_new": 0.5850738284023149,
+   "n_new": 137752,
+   "trades": 1674,
+   "pnl_per_trade": -0.0007729449179224848,
+   "pnl_total": -1.2939097926022396
+  },
+  "random_forest": {
+   "auc_new": 0.5889931603734111,
+   "n_new": 137752,
+   "trades": 766,
+   "pnl_per_trade": 0.0012848551270461472,
+   "pnl_total": 0.9841990273173487
+  },
+  "grad_boost": {
+   "auc_new": 0.5875820824481365,
+   "n_new": 137752,
+   "trades": 1261,
+   "pnl_per_trade": 0.0011818657176892913,
+   "pnl_total": 1.4903326700061963
+  }
+ },
+ "strategies_new_data": {
+  "MOM": {
+   "total_net_pnl": -1983.24,
+   "closed_trades": 742,
+   "pnl_per_trade_closed": -3.5497149595687336,
+   "per_symbol": {
+    "BTCUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 9063.99,
+     "net_pnl": -936.01,
+     "trades": 405,
+     "wins": 52,
+     "closed_trades": 202,
+     "win_rate": 0.257,
+     "profit_factor": 0.789,
+     "max_drawdown": 0.2033,
+     "bars": 17284
+    },
+    "ETHUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 9020.28,
+     "net_pnl": -979.72,
+     "trades": 477,
+     "wins": 68,
+     "closed_trades": 238,
+     "win_rate": 0.286,
+     "profit_factor": 0.845,
+     "max_drawdown": 0.1207,
+     "bars": 17284
+    },
+    "SOLUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 9932.49,
+     "net_pnl": -67.51,
+     "trades": 605,
+     "wins": 81,
+     "closed_trades": 302,
+     "win_rate": 0.268,
+     "profit_factor": 0.931,
+     "max_drawdown": 0.2837,
+     "bars": 17284
+    }
+   }
+  },
+  "TRD": {
+   "total_net_pnl": 2083.6800000000003,
+   "closed_trades": 426,
+   "pnl_per_trade_closed": 3.021569483568073,
+   "per_symbol": {
+    "BTCUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 10409.64,
+     "net_pnl": 409.64,
+     "trades": 209,
+     "wins": 28,
+     "closed_trades": 104,
+     "win_rate": 0.269,
+     "profit_factor": 1.114,
+     "max_drawdown": 0.1018,
+     "bars": 17284
+    },
+    "ETHUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 9188.28,
+     "net_pnl": -811.72,
+     "trades": 259,
+     "wins": 33,
+     "closed_trades": 129,
+     "win_rate": 0.256,
+     "profit_factor": 0.816,
+     "max_drawdown": 0.1178,
+     "bars": 17284
+    },
+    "SOLUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 12485.76,
+     "net_pnl": 2485.76,
+     "trades": 387,
+     "wins": 75,
+     "closed_trades": 193,
+     "win_rate": 0.389,
+     "profit_factor": 1.19,
+     "max_drawdown": 0.1364,
+     "bars": 17284
+    }
+   }
+  },
+  "MRV": {
+   "total_net_pnl": -9291.44,
+   "closed_trades": 1372,
+   "pnl_per_trade_closed": -6.772186516034985,
+   "per_symbol": {
+    "BTCUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 7340.79,
+     "net_pnl": -2659.21,
+     "trades": 990,
+     "wins": 184,
+     "closed_trades": 495,
+     "win_rate": 0.372,
+     "profit_factor": 0.608,
+     "max_drawdown": 0.277,
+     "bars": 17284
+    },
+    "ETHUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 6934.75,
+     "net_pnl": -3065.25,
+     "trades": 926,
+     "wins": 214,
+     "closed_trades": 463,
+     "win_rate": 0.462,
+     "profit_factor": 0.657,
+     "max_drawdown": 0.3318,
+     "bars": 17284
+    },
+    "SOLUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 6433.02,
+     "net_pnl": -3566.98,
+     "trades": 828,
+     "wins": 216,
+     "closed_trades": 414,
+     "win_rate": 0.522,
+     "profit_factor": 0.713,
+     "max_drawdown": 0.3931,
+     "bars": 17284
+    }
+   }
+  },
+  "BRK": {
+   "total_net_pnl": -2521.24,
+   "closed_trades": 496,
+   "pnl_per_trade_closed": -6.091453024193549,
+   "per_symbol": {
+    "BTCUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 9052.16,
+     "net_pnl": -947.84,
+     "trades": 307,
+     "wins": 41,
+     "closed_trades": 153,
+     "win_rate": 0.268,
+     "profit_factor": 0.788,
+     "max_drawdown": 0.1583,
+     "bars": 17284
+    },
+    "ETHUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 8731.18,
+     "net_pnl": -1268.82,
+     "trades": 341,
+     "wins": 57,
+     "closed_trades": 170,
+     "win_rate": 0.335,
+     "profit_factor": 0.767,
+     "max_drawdown": 0.1671,
+     "bars": 17284
+    },
+    "SOLUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 9695.42,
+     "net_pnl": -304.58,
+     "trades": 347,
+     "wins": 56,
+     "closed_trades": 173,
+     "win_rate": 0.324,
+     "profit_factor": 0.891,
+     "max_drawdown": 0.249,
+     "bars": 17284
+    }
+   }
+  },
+  "DPM": {
+   "total_net_pnl": -5085.49,
+   "closed_trades": 1600,
+   "pnl_per_trade_closed": -3.5855818124999996,
+   "per_symbol": {
+    "BTCUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 7995.89,
+     "net_pnl": -2004.11,
+     "trades": 1047,
+     "wins": 94,
+     "closed_trades": 523,
+     "win_rate": 0.18,
+     "profit_factor": 0.672,
+     "max_drawdown": 0.2533,
+     "bars": 17284
+    },
+    "ETHUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 7022.07,
+     "net_pnl": -2977.93,
+     "trades": 1087,
+     "wins": 105,
+     "closed_trades": 543,
+     "win_rate": 0.193,
+     "profit_factor": 0.639,
+     "max_drawdown": 0.325,
+     "bars": 17284
+    },
+    "SOLUSDT": {
+     "ok": true,
+     "initial": 10000.0,
+     "final_equity": 9896.55,
+     "net_pnl": -103.45,
+     "trades": 1069,
+     "wins": 140,
+     "closed_trades": 534,
+     "win_rate": 0.262,
+     "profit_factor": 0.94,
+     "max_drawdown": 0.2766,
+     "bars": 17284
+    }
+   }
+  }
+ }
+}

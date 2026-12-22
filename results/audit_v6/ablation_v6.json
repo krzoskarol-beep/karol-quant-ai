@@ -1,0 +1,246 @@
+{
+ "audit": "v6",
+ "ablation_holdout": {
+  "MOM": {
+   "base": {
+    "total_net_pnl": -1017.99,
+    "closed_trades": 151,
+    "pnl_per_trade_closed": -6.741673509933773
+   },
+   "variants": {
+    "trailing_stop": {
+     "applies": true,
+     "total_net_pnl": -1051.99,
+     "closed_trades": 150,
+     "pnl_per_trade_closed": -7.0133106666666665,
+     "delta_vs_base": -34.0
+    },
+    "exposure_limit": {
+     "applies": true,
+     "total_net_pnl": -5343.24,
+     "closed_trades": 151,
+     "pnl_per_trade_closed": -35.38569205298013,
+     "delta_vs_base": -4325.25
+    },
+    "rsi_filter": {
+     "applies": true,
+     "total_net_pnl": -1022.25,
+     "closed_trades": 160,
+     "pnl_per_trade_closed": -6.389040624999999,
+     "delta_vs_base": -4.259999999999991
+    },
+    "trend_filter": {
+     "applies": false,
+     "total_net_pnl": -1017.99,
+     "closed_trades": 151,
+     "pnl_per_trade_closed": -6.741673509933773,
+     "delta_vs_base": 0.0
+    },
+    "stop_loss": {
+     "applies": false,
+     "note": "backtest.run_backtest nie stosuje BASE_RISK['stop_loss_pct']; wylaczenie nieistniejacego elementu = wyniki bazy",
+     "total_net_pnl": -1017.99,
+     "closed_trades": 151
+    }
+   },
+   "with_added_stop_loss_8pct": {
+    "total_net_pnl": -1017.99,
+    "closed_trades": 151,
+    "delta_vs_base": 0.0
+   }
+  },
+  "TRD": {
+   "base": {
+    "total_net_pnl": -1063.46,
+    "closed_trades": 93,
+    "pnl_per_trade_closed": -11.435019354838712
+   },
+   "variants": {
+    "trailing_stop": {
+     "applies": true,
+     "total_net_pnl": -1047.41,
+     "closed_trades": 84,
+     "pnl_per_trade_closed": -12.46919880952381,
+     "delta_vs_base": 16.049999999999955
+    },
+    "exposure_limit": {
+     "applies": true,
+     "total_net_pnl": -5573.099999999999,
+     "closed_trades": 93,
+     "pnl_per_trade_closed": -59.92580322580645,
+     "delta_vs_base": -4509.639999999999
+    },
+    "rsi_filter": {
+     "applies": false,
+     "total_net_pnl": -1063.46,
+     "closed_trades": 93,
+     "pnl_per_trade_closed": -11.435019354838712,
+     "delta_vs_base": 0.0
+    },
+    "trend_filter": {
+     "applies": true,
+     "total_net_pnl": -1449.21,
+     "closed_trades": 133,
+     "pnl_per_trade_closed": -10.896238345864663,
+     "delta_vs_base": -385.75
+    },
+    "stop_loss": {
+     "applies": false,
+     "note": "backtest.run_backtest nie stosuje BASE_RISK['stop_loss_pct']; wylaczenie nieistniejacego elementu = wyniki bazy",
+     "total_net_pnl": -1063.46,
+     "closed_trades": 93
+    }
+   },
+   "with_added_stop_loss_8pct": {
+    "total_net_pnl": -1063.46,
+    "closed_trades": 93,
+    "delta_vs_base": 0.0
+   }
+  },
+  "MRV": {
+   "base": {
+    "total_net_pnl": -3390.81,
+    "closed_trades": 300,
+    "pnl_per_trade_closed": -11.053082999999999
+   },
+   "variants": {
+    "trailing_stop": {
+     "applies": true,
+     "total_net_pnl": -2644.41,
+     "closed_trades": 273,
+     "pnl_per_trade_closed": -9.151301831501833,
+     "delta_vs_base": 746.4000000000001
+    },
+    "exposure_limit": {
+     "applies": true,
+     "total_net_pnl": -13794.880000000001,
+     "closed_trades": 300,
+     "pnl_per_trade_closed": -45.23695333333333,
+     "delta_vs_base": -10404.070000000002
+    },
+    "rsi_filter": {
+     "applies": true,
+     "total_net_pnl": -4049.9,
+     "closed_trades": 372,
+     "pnl_per_trade_closed": -10.605740322580646,
+     "delta_vs_base": -659.0900000000001
+    },
+    "trend_filter": {
+     "applies": false,
+     "total_net_pnl": -3390.8099999999995,
+     "closed_trades": 300,
+     "pnl_per_trade_closed": -11.053082999999999,
+     "delta_vs_base": 4.547473508864641e-13
+    },
+    "stop_loss": {
+     "applies": false,
+     "note": "backtest.run_backtest nie stosuje BASE_RISK['stop_loss_pct']; wylaczenie nieistniejacego elementu = wyniki bazy",
+     "total_net_pnl": -3390.81,
+     "closed_trades": 300
+    }
+   },
+   "with_added_stop_loss_8pct": {
+    "total_net_pnl": -3390.8099999999995,
+    "closed_trades": 300,
+    "delta_vs_base": 4.547473508864641e-13
+   }
+  },
+  "BRK": {
+   "base": {
+    "total_net_pnl": -789.4100000000001,
+    "closed_trades": 111,
+    "pnl_per_trade_closed": -7.111831531531531
+   },
+   "variants": {
+    "trailing_stop": {
+     "applies": true,
+     "total_net_pnl": -528.8000000000001,
+     "closed_trades": 108,
+     "pnl_per_trade_closed": -4.896284259259257,
+     "delta_vs_base": 260.61
+    },
+    "exposure_limit": {
+     "applies": true,
+     "total_net_pnl": -4250.01,
+     "closed_trades": 111,
+     "pnl_per_trade_closed": -38.28838198198199,
+     "delta_vs_base": -3460.6000000000004
+    },
+    "rsi_filter": {
+     "applies": false,
+     "total_net_pnl": -789.4100000000001,
+     "closed_trades": 111,
+     "pnl_per_trade_closed": -7.111831531531531,
+     "delta_vs_base": 0.0
+    },
+    "trend_filter": {
+     "applies": false,
+     "total_net_pnl": -789.4100000000001,
+     "closed_trades": 111,
+     "pnl_per_trade_closed": -7.111831531531531,
+     "delta_vs_base": 0.0
+    },
+    "stop_loss": {
+     "applies": false,
+     "note": "backtest.run_backtest nie stosuje BASE_RISK['stop_loss_pct']; wylaczenie nieistniejacego elementu = wyniki bazy",
+     "total_net_pnl": -789.4100000000001,
+     "closed_trades": 111
+    }
+   },
+   "with_added_stop_loss_8pct": {
+    "total_net_pnl": -789.4100000000001,
+    "closed_trades": 111,
+    "delta_vs_base": 0.0
+   }
+  },
+  "DPM": {
+   "base": {
+    "total_net_pnl": -2128.56,
+    "closed_trades": 366,
+    "pnl_per_trade_closed": -5.815745901639344
+   },
+   "variants": {
+    "trailing_stop": {
+     "applies": true,
+     "total_net_pnl": -2141.5699999999997,
+     "closed_trades": 364,
+     "pnl_per_trade_closed": -5.883460714285714,
+     "delta_vs_base": -13.009999999999764
+    },
+    "exposure_limit": {
+     "applies": true,
+     "total_net_pnl": -9729.78,
+     "closed_trades": 366,
+     "pnl_per_trade_closed": -26.58410300546448,
+     "delta_vs_base": -7601.220000000001
+    },
+    "rsi_filter": {
+     "applies": false,
+     "total_net_pnl": -2128.56,
+     "closed_trades": 366,
+     "pnl_per_trade_closed": -5.815745901639344,
+     "delta_vs_base": 0.0
+    },
+    "trend_filter": {
+     "applies": true,
+     "total_net_pnl": -1386.95,
+     "closed_trades": 276,
+     "pnl_per_trade_closed": -5.025155072463768,
+     "delta_vs_base": 741.6099999999999
+    },
+    "stop_loss": {
+     "applies": false,
+     "note": "backtest.run_backtest nie stosuje BASE_RISK['stop_loss_pct']; wylaczenie nieistniejacego elementu = wyniki bazy",
+     "total_net_pnl": -2128.56,
+     "closed_trades": 366
+    }
+   },
+   "with_added_stop_loss_8pct": {
+    "total_net_pnl": -2128.56,
+    "closed_trades": 366,
+    "delta_vs_base": 0.0
+   }
+  }
+ },
+ "note": "Wariant bazowy = pelna konfiguracja silnika backtest (v5). Element stop_loss nie jest zaimplementowany w backtest.run_backtest."
+}

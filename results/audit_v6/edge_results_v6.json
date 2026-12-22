@@ -1,0 +1,1384 @@
+{
+ "audit": "v6",
+ "generated_at": 1797910151,
+ "git_head_at_run": "0eeef9c371b5a5a24e189dd9ffe1b3c604b93f5b",
+ "run_config": {
+  "audit": "v6",
+  "tasks": [
+   6,
+   7
+  ],
+  "seed": 20261221,
+  "mc_paths": 10000,
+  "mc_method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+  "fee_rate": 0.001,
+  "slippage_rate": 0.0005,
+  "round_trip_cost": 0.003,
+  "cost_multipliers": [
+   1,
+   2,
+   3,
+   5
+  ],
+  "strategy_symbols": [
+   "BTCUSDT",
+   "ETHUSDT",
+   "SOLUSDT"
+  ],
+  "strategy_families": [
+   "MOM",
+   "TRD",
+   "MRV",
+   "BRK",
+   "DPM"
+  ],
+  "strategy_params_variant_idx": 4,
+  "holdout_fraction": 0.15,
+  "holdout_start_ts": 1783695600,
+  "promotion_gate": ">=10 transakcji OOS, AUC OOS >= 0.52, PnL/trade > 0 po kosztach (bez zmian od v3)",
+  "data_ranges": {
+   "previously_used_v4_v5": {
+    "dir": "data/history/",
+    "from_ts": 1703221200,
+    "to_ts": 1797894000,
+    "candles_per_symbol": {
+     "BTCUSDT": 26299,
+     "ETHUSDT": 26299,
+     "SOLUSDT": 26299,
+     "XRPUSDT": 26299,
+     "DOGEUSDT": 26299,
+     "ADAUSDT": 26299,
+     "LINKUSDT": 26299,
+     "AVAXUSDT": 26299
+    },
+    "holdout": "ostatnie 15% czasu (jak v5)"
+   },
+   "new_unused_v6": {
+    "dir": "data/history_new/",
+    "source": "Binance public REST (data-api.binance.vision) przez backfill_history.fetch_range -- ten sam kod co backfill v4",
+    "from_ts": 1640995200,
+    "to_ts": 1703217600,
+    "candles_per_symbol": {
+     "BTCUSDT": 17284,
+     "ETHUSDT": 17284,
+     "SOLUSDT": 17284,
+     "XRPUSDT": 17284,
+     "DOGEUSDT": 17284,
+     "ADAUSDT": 17284,
+     "LINKUSDT": 17284,
+     "AVAXUSDT": 17284
+    },
+    "unused_proof": "zakres konczy sie 2023-12-21 23:00 UTC, tj. PRZED poczatkiem danych v4/v5 (2023-12-22); pliki nie istnialy w repo przed przebiegiem v6"
+   }
+  },
+  "git_head_at_run": "0eeef9c371b5a5a24e189dd9ffe1b3c604b93f5b"
+ },
+ "engine_parity_vs_backtest_run_backtest": {
+  "MOM/BTCUSDT": {
+   "ref_net_pnl": -142.86,
+   "v6_net_pnl": -142.86,
+   "ref_trades": 86,
+   "v6_trades": 86,
+   "match": true
+  },
+  "MOM/ETHUSDT": {
+   "ref_net_pnl": -427.98,
+   "v6_net_pnl": -427.98,
+   "ref_trades": 112,
+   "v6_trades": 112,
+   "match": true
+  },
+  "MOM/SOLUSDT": {
+   "ref_net_pnl": -447.15,
+   "v6_net_pnl": -447.15,
+   "ref_trades": 104,
+   "v6_trades": 104,
+   "match": true
+  },
+  "TRD/BTCUSDT": {
+   "ref_net_pnl": -361.51,
+   "v6_net_pnl": -361.51,
+   "ref_trades": 52,
+   "v6_trades": 52,
+   "match": true
+  },
+  "TRD/ETHUSDT": {
+   "ref_net_pnl": -550.53,
+   "v6_net_pnl": -550.53,
+   "ref_trades": 70,
+   "v6_trades": 70,
+   "match": true
+  },
+  "TRD/SOLUSDT": {
+   "ref_net_pnl": -151.42,
+   "v6_net_pnl": -151.42,
+   "ref_trades": 64,
+   "v6_trades": 64,
+   "match": true
+  },
+  "MRV/BTCUSDT": {
+   "ref_net_pnl": -1431.12,
+   "v6_net_pnl": -1431.12,
+   "ref_trades": 217,
+   "v6_trades": 217,
+   "match": true
+  },
+  "MRV/ETHUSDT": {
+   "ref_net_pnl": -883.39,
+   "v6_net_pnl": -883.39,
+   "ref_trades": 194,
+   "v6_trades": 194,
+   "match": true
+  },
+  "MRV/SOLUSDT": {
+   "ref_net_pnl": -1076.3,
+   "v6_net_pnl": -1076.3,
+   "ref_trades": 191,
+   "v6_trades": 191,
+   "match": true
+  },
+  "BRK/BTCUSDT": {
+   "ref_net_pnl": -374.66,
+   "v6_net_pnl": -374.66,
+   "ref_trades": 78,
+   "v6_trades": 78,
+   "match": true
+  },
+  "BRK/ETHUSDT": {
+   "ref_net_pnl": 58.49,
+   "v6_net_pnl": 58.49,
+   "ref_trades": 70,
+   "v6_trades": 70,
+   "match": true
+  },
+  "BRK/SOLUSDT": {
+   "ref_net_pnl": -473.24,
+   "v6_net_pnl": -473.24,
+   "ref_trades": 74,
+   "v6_trades": 74,
+   "match": true
+  },
+  "DPM/BTCUSDT": {
+   "ref_net_pnl": -894.31,
+   "v6_net_pnl": -894.31,
+   "ref_trades": 224,
+   "v6_trades": 224,
+   "match": true
+  },
+  "DPM/ETHUSDT": {
+   "ref_net_pnl": -708.75,
+   "v6_net_pnl": -708.75,
+   "ref_trades": 278,
+   "v6_trades": 278,
+   "match": true
+  },
+  "DPM/SOLUSDT": {
+   "ref_net_pnl": -525.5,
+   "v6_net_pnl": -525.5,
+   "ref_trades": 230,
+   "v6_trades": 230,
+   "match": true
+  }
+ },
+ "mc_bootstrap": {
+  "ml": {
+   "logreg": {
+    "holdout": {
+     "n_trades": 113,
+     "observed_total": -0.7007512942087694,
+     "observed_per_trade": -0.006201338886803269,
+     "method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+     "seed": 20261221,
+     "n_paths": 10000,
+     "mc": {
+      "p_pnl_positive": 0.013,
+      "pnl_p5": -1.196498561596778,
+      "pnl_p50": -0.6937896487166493,
+      "pnl_p95": -0.18692751662730567
+     },
+     "bootstrap_ci": {
+      "per_trade_95": [
+       -0.01146658021101247,
+       -0.0008276958652080479
+      ],
+      "total_95": [
+       -1.295723563844409,
+       -0.09352963276850941
+      ]
+     }
+    },
+    "walk_forward": {
+     "n_trades": 1436,
+     "observed_total": 7.019786866004235,
+     "observed_per_trade": 0.004888430965184008,
+     "method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+     "seed": 20261221,
+     "n_paths": 10000,
+     "mc": {
+      "p_pnl_positive": 1.0,
+      "pnl_p5": 4.30181806870499,
+      "pnl_p50": 7.017064187332371,
+      "pnl_p95": 9.719695571485065
+     },
+     "bootstrap_ci": {
+      "per_trade_95": [
+       0.002662209908987103,
+       0.007122770868431266
+      ],
+      "total_95": [
+       3.82293342930548,
+       10.228298967067298
+      ]
+     }
+    }
+   },
+   "random_forest": {
+    "holdout": {
+     "n_trades": 28,
+     "observed_total": -0.07898301501346135,
+     "observed_per_trade": -0.0028208219647664766,
+     "method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+     "seed": 20261221,
+     "n_paths": 10000,
+     "mc": {
+      "p_pnl_positive": 0.3326,
+      "pnl_p5": -0.38256327949096897,
+      "pnl_p50": -0.0783851263184957,
+      "pnl_p95": 0.21145697583036543
+     },
+     "bootstrap_ci": {
+      "per_trade_95": [
+       -0.01590612644639765,
+       0.009556192498594598
+      ],
+      "total_95": [
+       -0.44537154049913424,
+       0.2675733899606487
+      ]
+     }
+    },
+    "walk_forward": {
+     "n_trades": 658,
+     "observed_total": 2.695072286208259,
+     "observed_per_trade": 0.004095854538310424,
+     "method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+     "seed": 20261221,
+     "n_paths": 10000,
+     "mc": {
+      "p_pnl_positive": 0.9854,
+      "pnl_p5": 0.6480111784646041,
+      "pnl_p50": 2.6933173423163046,
+      "pnl_p95": 4.675483478253444
+     },
+     "bootstrap_ci": {
+      "per_trade_95": [
+       0.00044079440495810096,
+       0.0076944161434122265
+      ],
+      "total_95": [
+       0.2900427184624304,
+       5.062925822365245
+      ]
+     }
+    }
+   },
+   "grad_boost": {
+    "holdout": {
+     "n_trades": 67,
+     "observed_total": -0.352060241994211,
+     "observed_per_trade": -0.005254630477525537,
+     "method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+     "seed": 20261221,
+     "n_paths": 10000,
+     "mc": {
+      "p_pnl_positive": 0.0807,
+      "pnl_p5": -0.7899967438431923,
+      "pnl_p50": -0.3543210284369298,
+      "pnl_p95": 0.06416319396675746
+     },
+     "bootstrap_ci": {
+      "per_trade_95": [
+       -0.013071174273034801,
+       0.0020926694681830814
+      ],
+      "total_95": [
+       -0.8757686762933317,
+       0.14020885436826644
+      ]
+     }
+    },
+    "walk_forward": {
+     "n_trades": 1323,
+     "observed_total": 3.377553013661874,
+     "observed_per_trade": 0.0025529501237051204,
+     "method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+     "seed": 20261221,
+     "n_paths": 10000,
+     "mc": {
+      "p_pnl_positive": 0.9864,
+      "pnl_p5": 0.9031624202625925,
+      "pnl_p50": 3.356297821951273,
+      "pnl_p95": 5.811526642164024
+     },
+     "bootstrap_ci": {
+      "per_trade_95": [
+       0.00030702768512452057,
+       0.004748062110362906
+      ],
+      "total_95": [
+       0.4061976274197407,
+       6.281686172010126
+      ]
+     }
+    }
+   }
+  },
+  "strategies": {
+   "MOM": {
+    "holdout": {
+     "n_trades": 151,
+     "observed_total": -1017.9926999999998,
+     "observed_per_trade": -6.741673509933773,
+     "method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+     "seed": 20261221,
+     "n_paths": 10000,
+     "mc": {
+      "p_pnl_positive": 0.1349,
+      "pnl_p5": -2435.78636,
+      "pnl_p50": -1069.5251500000004,
+      "pnl_p95": 574.4482649999993
+     },
+     "bootstrap_ci": {
+      "per_trade_95": [
+       -17.496297682119206,
+       5.906156440397347
+      ],
+      "total_95": [
+       -2641.94095,
+       891.8296224999993
+      ]
+     }
+    }
+   },
+   "TRD": {
+    "holdout": {
+     "n_trades": 93,
+     "observed_total": -1063.4568000000002,
+     "observed_per_trade": -11.435019354838712,
+     "method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+     "seed": 20261221,
+     "n_paths": 10000,
+     "mc": {
+      "p_pnl_positive": 0.135,
+      "pnl_p5": -2506.7554149999996,
+      "pnl_p50": -1131.56115,
+      "pnl_p95": 621.403199999999
+     },
+     "bootstrap_ci": {
+      "per_trade_95": [
+       -29.463401827956996,
+       10.980278655913974
+      ],
+      "total_95": [
+       -2740.0963700000007,
+       1021.1659149999996
+      ]
+     }
+    }
+   },
+   "MRV": {
+    "holdout": {
+     "n_trades": 300,
+     "observed_total": -3315.9249,
+     "observed_per_trade": -11.053082999999999,
+     "method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+     "seed": 20261221,
+     "n_paths": 10000,
+     "mc": {
+      "p_pnl_positive": 0.0,
+      "pnl_p5": -4541.600890000001,
+      "pnl_p50": -3318.26895,
+      "pnl_p95": -2108.5502100000017
+     },
+     "bootstrap_ci": {
+      "per_trade_95": [
+       -15.957827191666667,
+       -6.192733875000002
+      ],
+      "total_95": [
+       -4787.3481575,
+       -1857.8201625000006
+      ]
+     }
+    }
+   },
+   "BRK": {
+    "holdout": {
+     "n_trades": 111,
+     "observed_total": -789.4132999999999,
+     "observed_per_trade": -7.111831531531531,
+     "method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+     "seed": 20261221,
+     "n_paths": 10000,
+     "mc": {
+      "p_pnl_positive": 0.1921,
+      "pnl_p5": -2161.891585,
+      "pnl_p50": -846.8447000000001,
+      "pnl_p95": 828.1008299999997
+     },
+     "bootstrap_ci": {
+      "per_trade_95": [
+       -21.43626585585585,
+       10.553715743243236
+      ],
+      "total_95": [
+       -2379.4255099999996,
+       1171.4624474999991
+      ]
+     }
+    }
+   },
+   "DPM": {
+    "holdout": {
+     "n_trades": 366,
+     "observed_total": -2128.563,
+     "observed_per_trade": -5.815745901639344,
+     "method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+     "seed": 20261221,
+     "n_paths": 10000,
+     "mc": {
+      "p_pnl_positive": 0.0173,
+      "pnl_p5": -3524.793535,
+      "pnl_p50": -2182.78615,
+      "pnl_p95": -531.6895450000007
+     },
+     "bootstrap_ci": {
+      "per_trade_95": [
+       -10.187196120218578,
+       -0.4469809494535513
+      ],
+      "total_95": [
+       -3728.5137799999998,
+       -163.5950274999998
+      ]
+     }
+    }
+   }
+  }
+ },
+ "cost_sensitivity": {
+  "ml_holdout": {
+   "logreg": {
+    "x1": {
+     "trades": 113,
+     "pnl_per_trade": -0.006201338886803269,
+     "pnl_total": -0.7007512942087694
+    },
+    "x2": {
+     "trades": 113,
+     "pnl_per_trade": -0.009201338886803268,
+     "pnl_total": -1.0397512942087692
+    },
+    "x3": {
+     "trades": 113,
+     "pnl_per_trade": -0.01220133888680327,
+     "pnl_total": -1.3787512942087696
+    },
+    "x5": {
+     "trades": 113,
+     "pnl_per_trade": -0.018201338886803274,
+     "pnl_total": -2.05675129420877
+    }
+   },
+   "random_forest": {
+    "x1": {
+     "trades": 28,
+     "pnl_per_trade": -0.0028208219647664766,
+     "pnl_total": -0.07898301501346135
+    },
+    "x2": {
+     "trades": 28,
+     "pnl_per_trade": -0.0058208219647664745,
+     "pnl_total": -0.1629830150134613
+    },
+    "x3": {
+     "trades": 28,
+     "pnl_per_trade": -0.008820821964766478,
+     "pnl_total": -0.24698301501346137
+    },
+    "x5": {
+     "trades": 28,
+     "pnl_per_trade": -0.014820821964766476,
+     "pnl_total": -0.41498301501346135
+    }
+   },
+   "grad_boost": {
+    "x1": {
+     "trades": 67,
+     "pnl_per_trade": -0.005254630477525537,
+     "pnl_total": -0.352060241994211
+    },
+    "x2": {
+     "trades": 67,
+     "pnl_per_trade": -0.008254630477525535,
+     "pnl_total": -0.5530602419942109
+    },
+    "x3": {
+     "trades": 67,
+     "pnl_per_trade": -0.01125463047752554,
+     "pnl_total": -0.7540602419942112
+    },
+    "x5": {
+     "trades": 67,
+     "pnl_per_trade": -0.017254630477525533,
+     "pnl_total": -1.1560602419942108
+    }
+   }
+  },
+  "strategies_holdout": {
+   "x1": {
+    "MOM": {
+     "total_net_pnl": -1017.99,
+     "closed_trades": 151,
+     "pnl_per_trade_closed": -6.741673509933775
+    },
+    "TRD": {
+     "total_net_pnl": -1063.46,
+     "closed_trades": 93,
+     "pnl_per_trade_closed": -11.435019354838708
+    },
+    "MRV": {
+     "total_net_pnl": -3390.81,
+     "closed_trades": 300,
+     "pnl_per_trade_closed": -11.053082999999999
+    },
+    "BRK": {
+     "total_net_pnl": -789.4100000000001,
+     "closed_trades": 111,
+     "pnl_per_trade_closed": -7.111831531531532
+    },
+    "DPM": {
+     "total_net_pnl": -2128.56,
+     "closed_trades": 366,
+     "pnl_per_trade_closed": -5.815745901639344
+    }
+   },
+   "x2": {
+    "MOM": {
+     "total_net_pnl": -1878.06,
+     "closed_trades": 151,
+     "pnl_per_trade_closed": -12.4374059602649
+    },
+    "TRD": {
+     "total_net_pnl": -1595.25,
+     "closed_trades": 93,
+     "pnl_per_trade_closed": -17.15316129032258
+    },
+    "MRV": {
+     "total_net_pnl": -4945.18,
+     "closed_trades": 300,
+     "pnl_per_trade_closed": -16.216133666666668
+    },
+    "BRK": {
+     "total_net_pnl": -1429.62,
+     "closed_trades": 111,
+     "pnl_per_trade_closed": -12.879454054054055
+    },
+    "DPM": {
+     "total_net_pnl": -4094.3100000000004,
+     "closed_trades": 366,
+     "pnl_per_trade_closed": -11.186643989071039
+    }
+   },
+   "x3": {
+    "MOM": {
+     "total_net_pnl": -2711.9700000000003,
+     "closed_trades": 151,
+     "pnl_per_trade_closed": -17.960023841059602
+    },
+    "TRD": {
+     "total_net_pnl": -2116.91,
+     "closed_trades": 93,
+     "pnl_per_trade_closed": -22.7624935483871
+    },
+    "MRV": {
+     "total_net_pnl": -6407.91,
+     "closed_trades": 300,
+     "pnl_per_trade_closed": -21.076706
+    },
+    "BRK": {
+     "total_net_pnl": -2055.52,
+     "closed_trades": 111,
+     "pnl_per_trade_closed": -18.518216216216217
+    },
+    "DPM": {
+     "total_net_pnl": -5919.46,
+     "closed_trades": 366,
+     "pnl_per_trade_closed": -16.173381967213114
+    }
+   },
+   "x5": {
+    "MOM": {
+     "total_net_pnl": -4304.6,
+     "closed_trades": 151,
+     "pnl_per_trade_closed": -28.507260264900662
+    },
+    "TRD": {
+     "total_net_pnl": -3130.6800000000003,
+     "closed_trades": 93,
+     "pnl_per_trade_closed": -33.66329032258065
+    },
+    "MRV": {
+     "total_net_pnl": -9079.89,
+     "closed_trades": 300,
+     "pnl_per_trade_closed": -29.960903999999996
+    },
+    "BRK": {
+     "total_net_pnl": -3265.71,
+     "closed_trades": 111,
+     "pnl_per_trade_closed": -29.42080810810811
+    },
+    "DPM": {
+     "total_net_pnl": -9187.99,
+     "closed_trades": 366,
+     "pnl_per_trade_closed": -25.10379207650273
+    }
+   }
+  }
+ },
+ "overfitting": {
+  "ml": {
+   "logreg": {
+    "in_sample_walk_forward": {
+     "auc_oos_folds": 0.5624233911223169,
+     "auc_train": 0.5669329043766769,
+     "trades": 1436,
+     "pnl_per_trade": 0.004888430965184008
+    },
+    "out_of_sample_holdout": {
+     "auc": 0.5813879363170567,
+     "trades": 113,
+     "pnl_per_trade": -0.006201338886803269
+    },
+    "degradation_pnl_per_trade_pct": -26.857450396046257,
+    "auc_gap_train_minus_oos": -0.014455031940379781,
+    "n_params_approx": 14,
+    "params_per_oos_trade": 0.12389380530973451
+   },
+   "random_forest": {
+    "in_sample_walk_forward": {
+     "auc_oos_folds": 0.5616102997749006,
+     "auc_train": 0.5905340399891068,
+     "trades": 658,
+     "pnl_per_trade": 0.004095854538310424
+    },
+    "out_of_sample_holdout": {
+     "auc": 0.588993827533641,
+     "trades": 28,
+     "pnl_per_trade": -0.0028208219647664766
+    },
+    "degradation_pnl_per_trade_pct": 31.129830457062805,
+    "auc_gap_train_minus_oos": 0.0015402124554657615,
+    "n_params_approx": 16,
+    "params_per_oos_trade": 0.5714285714285714
+   },
+   "grad_boost": {
+    "in_sample_walk_forward": {
+     "auc_oos_folds": 0.5592003485948793,
+     "auc_train": 0.5961298823975449,
+     "trades": 1323,
+     "pnl_per_trade": 0.0025529501237051204
+    },
+    "out_of_sample_holdout": {
+     "auc": 0.586774183594108,
+     "trades": 67,
+     "pnl_per_trade": -0.005254630477525537
+    },
+    "degradation_pnl_per_trade_pct": -105.825818089209,
+    "auc_gap_train_minus_oos": 0.009355698803436896,
+    "n_params_approx": 16,
+    "params_per_oos_trade": 0.23880597014925373
+   }
+  },
+  "strategies": {
+   "MOM": {
+    "in_sample_pre_holdout": {
+     "total_net_pnl": -4117.5599999999995,
+     "closed_trades": 951,
+     "pnl_per_trade": -4.331449316508938
+    },
+    "out_of_sample_holdout": {
+     "total_net_pnl": -1017.99,
+     "closed_trades": 151,
+     "pnl_per_trade": -6.741673509933773
+    },
+    "degradation_pnl_per_trade_pct": -55.644751151502035,
+    "n_params": 4,
+    "params_per_oos_trade": 0.026490066225165563
+   },
+   "TRD": {
+    "in_sample_pre_holdout": {
+     "total_net_pnl": -1891.3600000000001,
+     "closed_trades": 540,
+     "pnl_per_trade": -3.493780925925927
+    },
+    "out_of_sample_holdout": {
+     "total_net_pnl": -1063.46,
+     "closed_trades": 93,
+     "pnl_per_trade": -11.435019354838712
+    },
+    "degradation_pnl_per_trade_pct": -227.29640459091422,
+    "n_params": 4,
+    "params_per_oos_trade": 0.043010752688172046
+   },
+   "MRV": {
+    "in_sample_pre_holdout": {
+     "total_net_pnl": -7229.43,
+     "closed_trades": 1696,
+     "pnl_per_trade": -4.262635790094341
+    },
+    "out_of_sample_holdout": {
+     "total_net_pnl": -3390.81,
+     "closed_trades": 300,
+     "pnl_per_trade": -11.053082999999999
+    },
+    "degradation_pnl_per_trade_pct": -159.30160455381932,
+    "n_params": 4,
+    "params_per_oos_trade": 0.013333333333333334
+   },
+   "BRK": {
+    "in_sample_pre_holdout": {
+     "total_net_pnl": -797.21,
+     "closed_trades": 595,
+     "pnl_per_trade": -1.3023576470588232
+    },
+    "out_of_sample_holdout": {
+     "total_net_pnl": -789.4100000000001,
+     "closed_trades": 111,
+     "pnl_per_trade": -7.111831531531531
+    },
+    "degradation_pnl_per_trade_pct": -446.0736186862742,
+    "n_params": 3,
+    "params_per_oos_trade": 0.02702702702702703
+   },
+   "DPM": {
+    "in_sample_pre_holdout": {
+     "total_net_pnl": -8692.15,
+     "closed_trades": 1983,
+     "pnl_per_trade": -4.382918356026223
+    },
+    "out_of_sample_holdout": {
+     "total_net_pnl": -2128.56,
+     "closed_trades": 366,
+     "pnl_per_trade": -5.815745901639344
+    },
+    "degradation_pnl_per_trade_pct": -32.691175815380596,
+    "n_params": 3,
+    "params_per_oos_trade": 0.00819672131147541
+   }
+  }
+ },
+ "strategies_is_oos_detail": {
+  "in_sample": {
+   "MOM": {
+    "per_symbol": {
+     "BTCUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 8953.41,
+      "net_pnl": -1046.59,
+      "trades": 539,
+      "wins": 81,
+      "closed_trades": 269,
+      "win_rate": 0.301,
+      "profit_factor": 0.819,
+      "max_drawdown": 0.1555,
+      "bars": 22354
+     },
+     "ETHUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 8378.99,
+      "net_pnl": -1621.01,
+      "trades": 649,
+      "wins": 90,
+      "closed_trades": 324,
+      "win_rate": 0.278,
+      "profit_factor": 0.815,
+      "max_drawdown": 0.2153,
+      "bars": 22354
+     },
+     "SOLUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 8550.04,
+      "net_pnl": -1449.96,
+      "trades": 717,
+      "wins": 106,
+      "closed_trades": 358,
+      "win_rate": 0.296,
+      "profit_factor": 0.884,
+      "max_drawdown": 0.3004,
+      "bars": 22354
+     }
+    },
+    "total_net_pnl": -4117.5599999999995,
+    "closed_trades": 951,
+    "params": {
+     "symbol_pool": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "LINKUSDT"
+     ],
+     "ema_fast": 9,
+     "ema_slow": 32,
+     "rsi_max": 71,
+     "min_momentum": 0.01
+    }
+   },
+   "TRD": {
+    "per_symbol": {
+     "BTCUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9878.4,
+      "net_pnl": -121.6,
+      "trades": 293,
+      "wins": 44,
+      "closed_trades": 146,
+      "win_rate": 0.301,
+      "profit_factor": 0.968,
+      "max_drawdown": 0.1477,
+      "bars": 22354
+     },
+     "ETHUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 10236.4,
+      "net_pnl": 236.4,
+      "trades": 345,
+      "wins": 48,
+      "closed_trades": 172,
+      "win_rate": 0.279,
+      "profit_factor": 1.034,
+      "max_drawdown": 0.1752,
+      "bars": 22354
+     },
+     "SOLUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 7993.84,
+      "net_pnl": -2006.16,
+      "trades": 445,
+      "wins": 70,
+      "closed_trades": 222,
+      "win_rate": 0.315,
+      "profit_factor": 0.798,
+      "max_drawdown": 0.2725,
+      "bars": 22354
+     }
+    },
+    "total_net_pnl": -1891.3600000000001,
+    "closed_trades": 540,
+    "params": {
+     "symbol_pool": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "LINKUSDT"
+     ],
+     "ema_fast": 18,
+     "ema_slow": 70,
+     "use_macd": true,
+     "adx_like_min": 0.004
+    }
+   },
+   "MRV": {
+    "per_symbol": {
+     "BTCUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 7307.15,
+      "net_pnl": -2692.85,
+      "trades": 1206,
+      "wins": 294,
+      "closed_trades": 603,
+      "win_rate": 0.488,
+      "profit_factor": 0.656,
+      "max_drawdown": 0.2964,
+      "bars": 22354
+     },
+     "ETHUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 7502.15,
+      "net_pnl": -2497.85,
+      "trades": 1124,
+      "wins": 324,
+      "closed_trades": 562,
+      "win_rate": 0.577,
+      "profit_factor": 0.785,
+      "max_drawdown": 0.3148,
+      "bars": 22354
+     },
+     "SOLUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 7961.27,
+      "net_pnl": -2038.73,
+      "trades": 1062,
+      "wins": 293,
+      "closed_trades": 531,
+      "win_rate": 0.552,
+      "profit_factor": 0.864,
+      "max_drawdown": 0.2826,
+      "bars": 22354
+     }
+    },
+    "total_net_pnl": -7229.43,
+    "closed_trades": 1696,
+    "params": {
+     "symbol_pool": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "LINKUSDT"
+     ],
+     "bb_period": 18,
+     "bb_k": 2.1,
+     "rsi_buy": 29,
+     "rsi_sell": 66
+    }
+   },
+   "BRK": {
+    "per_symbol": {
+     "BTCUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9967.9,
+      "net_pnl": -32.1,
+      "trades": 394,
+      "wins": 66,
+      "closed_trades": 197,
+      "win_rate": 0.335,
+      "profit_factor": 0.993,
+      "max_drawdown": 0.1328,
+      "bars": 22354
+     },
+     "ETHUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 10512.1,
+      "net_pnl": 512.1,
+      "trades": 389,
+      "wins": 66,
+      "closed_trades": 194,
+      "win_rate": 0.34,
+      "profit_factor": 1.076,
+      "max_drawdown": 0.1566,
+      "bars": 22354
+     },
+     "SOLUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 8722.79,
+      "net_pnl": -1277.21,
+      "trades": 409,
+      "wins": 65,
+      "closed_trades": 204,
+      "win_rate": 0.319,
+      "profit_factor": 0.848,
+      "max_drawdown": 0.1862,
+      "bars": 22354
+     }
+    },
+    "total_net_pnl": -797.21,
+    "closed_trades": 595,
+    "params": {
+     "symbol_pool": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "LINKUSDT"
+     ],
+     "donchian": 22,
+     "vol_mult": 1.7000000000000002,
+     "atr_mult": 2.3
+    }
+   },
+   "DPM": {
+    "per_symbol": {
+     "BTCUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 7430.25,
+      "net_pnl": -2569.75,
+      "trades": 1293,
+      "wins": 138,
+      "closed_trades": 646,
+      "win_rate": 0.214,
+      "profit_factor": 0.692,
+      "max_drawdown": 0.2699,
+      "bars": 22354
+     },
+     "ETHUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 7258.87,
+      "net_pnl": -2741.13,
+      "trades": 1319,
+      "wins": 155,
+      "closed_trades": 659,
+      "win_rate": 0.235,
+      "profit_factor": 0.73,
+      "max_drawdown": 0.3065,
+      "bars": 22354
+     },
+     "SOLUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 6618.73,
+      "net_pnl": -3381.27,
+      "trades": 1357,
+      "wins": 178,
+      "closed_trades": 678,
+      "win_rate": 0.263,
+      "profit_factor": 0.751,
+      "max_drawdown": 0.3778,
+      "bars": 22354
+     }
+    },
+    "total_net_pnl": -8692.15,
+    "closed_trades": 1983,
+    "params": {
+     "symbol_pool": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "LINKUSDT"
+     ],
+     "rebalance_bars": 72,
+     "method": 0,
+     "target_vol": 0.018000000000000002
+    }
+   }
+  },
+  "holdout": {
+   "MOM": {
+    "per_symbol": {
+     "BTCUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9857.14,
+      "net_pnl": -142.86,
+      "trades": 86,
+      "wins": 11,
+      "closed_trades": 43,
+      "win_rate": 0.256,
+      "profit_factor": 0.829,
+      "max_drawdown": 0.0606,
+      "bars": 3945
+     },
+     "ETHUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9572.02,
+      "net_pnl": -427.98,
+      "trades": 112,
+      "wins": 8,
+      "closed_trades": 56,
+      "win_rate": 0.143,
+      "profit_factor": 0.679,
+      "max_drawdown": 0.0998,
+      "bars": 3945
+     },
+     "SOLUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9552.85,
+      "net_pnl": -447.15,
+      "trades": 104,
+      "wins": 15,
+      "closed_trades": 52,
+      "win_rate": 0.288,
+      "profit_factor": 0.693,
+      "max_drawdown": 0.0999,
+      "bars": 3945
+     }
+    },
+    "total_net_pnl": -1017.99,
+    "closed_trades": 151,
+    "params": {
+     "symbol_pool": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "LINKUSDT"
+     ],
+     "ema_fast": 9,
+     "ema_slow": 32,
+     "rsi_max": 71,
+     "min_momentum": 0.01
+    }
+   },
+   "TRD": {
+    "per_symbol": {
+     "BTCUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9638.49,
+      "net_pnl": -361.51,
+      "trades": 52,
+      "wins": 3,
+      "closed_trades": 26,
+      "win_rate": 0.115,
+      "profit_factor": 0.617,
+      "max_drawdown": 0.0769,
+      "bars": 3945
+     },
+     "ETHUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9449.47,
+      "net_pnl": -550.53,
+      "trades": 70,
+      "wins": 5,
+      "closed_trades": 35,
+      "win_rate": 0.143,
+      "profit_factor": 0.562,
+      "max_drawdown": 0.1011,
+      "bars": 3945
+     },
+     "SOLUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9848.58,
+      "net_pnl": -151.42,
+      "trades": 64,
+      "wins": 9,
+      "closed_trades": 32,
+      "win_rate": 0.281,
+      "profit_factor": 0.862,
+      "max_drawdown": 0.0728,
+      "bars": 3945
+     }
+    },
+    "total_net_pnl": -1063.46,
+    "closed_trades": 93,
+    "params": {
+     "symbol_pool": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "LINKUSDT"
+     ],
+     "ema_fast": 18,
+     "ema_slow": 70,
+     "use_macd": true,
+     "adx_like_min": 0.004
+    }
+   },
+   "MRV": {
+    "per_symbol": {
+     "BTCUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 8568.88,
+      "net_pnl": -1431.12,
+      "trades": 217,
+      "wins": 42,
+      "closed_trades": 108,
+      "win_rate": 0.389,
+      "profit_factor": 0.27,
+      "max_drawdown": 0.1506,
+      "bars": 3945
+     },
+     "ETHUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9116.61,
+      "net_pnl": -883.39,
+      "trades": 194,
+      "wins": 46,
+      "closed_trades": 97,
+      "win_rate": 0.474,
+      "profit_factor": 0.497,
+      "max_drawdown": 0.0947,
+      "bars": 3945
+     },
+     "SOLUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 8923.7,
+      "net_pnl": -1076.3,
+      "trades": 191,
+      "wins": 46,
+      "closed_trades": 95,
+      "win_rate": 0.484,
+      "profit_factor": 0.552,
+      "max_drawdown": 0.1226,
+      "bars": 3945
+     }
+    },
+    "total_net_pnl": -3390.81,
+    "closed_trades": 300,
+    "params": {
+     "symbol_pool": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "LINKUSDT"
+     ],
+     "bb_period": 18,
+     "bb_k": 2.1,
+     "rsi_buy": 29,
+     "rsi_sell": 66
+    }
+   },
+   "BRK": {
+    "per_symbol": {
+     "BTCUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9625.34,
+      "net_pnl": -374.66,
+      "trades": 78,
+      "wins": 8,
+      "closed_trades": 39,
+      "win_rate": 0.205,
+      "profit_factor": 0.622,
+      "max_drawdown": 0.0771,
+      "bars": 3945
+     },
+     "ETHUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 10058.49,
+      "net_pnl": 58.49,
+      "trades": 70,
+      "wins": 9,
+      "closed_trades": 35,
+      "win_rate": 0.257,
+      "profit_factor": 1.067,
+      "max_drawdown": 0.0728,
+      "bars": 3945
+     },
+     "SOLUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9526.76,
+      "net_pnl": -473.24,
+      "trades": 74,
+      "wins": 9,
+      "closed_trades": 37,
+      "win_rate": 0.243,
+      "profit_factor": 0.632,
+      "max_drawdown": 0.0991,
+      "bars": 3945
+     }
+    },
+    "total_net_pnl": -789.4100000000001,
+    "closed_trades": 111,
+    "params": {
+     "symbol_pool": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "LINKUSDT"
+     ],
+     "donchian": 22,
+     "vol_mult": 1.7000000000000002,
+     "atr_mult": 2.3
+    }
+   },
+   "DPM": {
+    "per_symbol": {
+     "BTCUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9105.69,
+      "net_pnl": -894.31,
+      "trades": 224,
+      "wins": 16,
+      "closed_trades": 112,
+      "win_rate": 0.143,
+      "profit_factor": 0.441,
+      "max_drawdown": 0.105,
+      "bars": 3945
+     },
+     "ETHUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9291.25,
+      "net_pnl": -708.75,
+      "trades": 278,
+      "wins": 25,
+      "closed_trades": 139,
+      "win_rate": 0.18,
+      "profit_factor": 0.597,
+      "max_drawdown": 0.1122,
+      "bars": 3945
+     },
+     "SOLUSDT": {
+      "ok": true,
+      "initial": 10000.0,
+      "final_equity": 9474.5,
+      "net_pnl": -525.5,
+      "trades": 230,
+      "wins": 25,
+      "closed_trades": 115,
+      "win_rate": 0.217,
+      "profit_factor": 0.707,
+      "max_drawdown": 0.0974,
+      "bars": 3945
+     }
+    },
+    "total_net_pnl": -2128.56,
+    "closed_trades": 366,
+    "params": {
+     "symbol_pool": [
+      "BTCUSDT",
+      "ETHUSDT",
+      "SOLUSDT",
+      "XRPUSDT",
+      "DOGEUSDT",
+      "ADAUSDT",
+      "LINKUSDT"
+     ],
+     "rebalance_bars": 72,
+     "method": 0,
+     "target_vol": 0.018000000000000002
+    }
+   }
+  }
+ },
+ "elapsed_sec": 1795.3
+}

@@ -27,10 +27,12 @@ def generate(conn, path=None):
     main, lab = [], []
     for pf in conn.execute("SELECT * FROM portfolios ORDER BY kind, id").fetchall():
         val = broker.equity(pf["id"], prices)  # bez fallbacku do avg_price (Etap 1.2)
-        eq = val["equity"]
-        row = (pf, eq, (eq / pf["initial_capital"] - 1) * 100 if pf["initial_capital"] else 0)
+        eq = val["equity"]  # audyt v6: None przy niekompletnej wycenie
+        row = (pf, eq, (eq / pf["initial_capital"] - 1) * 100
+               if eq is not None and pf["initial_capital"] else None)
         (main if pf["kind"] == "main" else lab).append(row)
-    lab.sort(key=lambda x: x[1], reverse=True)
+    lab.sort(key=lambda x: x[1] if x[1] is not None else float("-inf"),
+             reverse=True)
     crash = conn.execute("SELECT payload FROM signals WHERE source='crash' ORDER BY ts DESC LIMIT 1").fetchone()
     crash_txt = "brak danych"
     if crash:
@@ -42,6 +44,12 @@ def generate(conn, path=None):
     def table(rows, limit=None):
         out = []
         for pf, eq, pct in (rows[:limit] if limit else rows):
+            if eq is None or pct is None:
+                # audyt v6: niekompletna wycena jawnie, nie fikcyjna liczba
+                out.append(f"<tr><td>{html.escape(pf['name'])}</td>"
+                           f"<td>brak wyceny (niekompletna)</td><td>—</td>"
+                           f"<td>L{pf['readiness_level']}</td></tr>")
+                continue
             color = "#1a7f37" if pct >= 0 else "#b42318"
             out.append(f"<tr><td>{html.escape(pf['name'])}</td><td>{eq:,.2f}</td>"
                        f"<td style='color:{color}'>{pct:+.2f}%</td><td>L{pf['readiness_level']}</td></tr>")

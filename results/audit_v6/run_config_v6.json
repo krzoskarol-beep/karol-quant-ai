@@ -1,0 +1,71 @@
+{
+ "audit": "v6",
+ "tasks": [
+  6,
+  7
+ ],
+ "seed": 20261221,
+ "mc_paths": 10000,
+ "mc_method": "bootstrap ze zwracaniem zwrotow transakcji (permutacja nie zmienia sumy PnL)",
+ "fee_rate": 0.001,
+ "slippage_rate": 0.0005,
+ "round_trip_cost": 0.003,
+ "cost_multipliers": [
+  1,
+  2,
+  3,
+  5
+ ],
+ "strategy_symbols": [
+  "BTCUSDT",
+  "ETHUSDT",
+  "SOLUSDT"
+ ],
+ "strategy_families": [
+  "MOM",
+  "TRD",
+  "MRV",
+  "BRK",
+  "DPM"
+ ],
+ "strategy_params_variant_idx": 4,
+ "holdout_fraction": 0.15,
+ "holdout_start_ts": 1783695600,
+ "promotion_gate": ">=10 transakcji OOS, AUC OOS >= 0.52, PnL/trade > 0 po kosztach (bez zmian od v3)",
+ "data_ranges": {
+  "previously_used_v4_v5": {
+   "dir": "data/history/",
+   "from_ts": 1703221200,
+   "to_ts": 1797894000,
+   "candles_per_symbol": {
+    "BTCUSDT": 26299,
+    "ETHUSDT": 26299,
+    "SOLUSDT": 26299,
+    "XRPUSDT": 26299,
+    "DOGEUSDT": 26299,
+    "ADAUSDT": 26299,
+    "LINKUSDT": 26299,
+    "AVAXUSDT": 26299
+   },
+   "holdout": "ostatnie 15% czasu (jak v5)"
+  },
+  "new_unused_v6": {
+   "dir": "data/history_new/",
+   "source": "Binance public REST (data-api.binance.vision) przez backfill_history.fetch_range -- ten sam kod co backfill v4",
+   "from_ts": 1640995200,
+   "to_ts": 1703217600,
+   "candles_per_symbol": {
+    "BTCUSDT": 17284,
+    "ETHUSDT": 17284,
+    "SOLUSDT": 17284,
+    "XRPUSDT": 17284,
+    "DOGEUSDT": 17284,
+    "ADAUSDT": 17284,
+    "LINKUSDT": 17284,
+    "AVAXUSDT": 17284
+   },
+   "unused_proof": "zakres konczy sie 2023-12-21 23:00 UTC, tj. PRZED poczatkiem danych v4/v5 (2023-12-22); pliki nie istnialy w repo przed przebiegiem v6"
+  }
+ },
+ "git_head_at_run": "0eeef9c371b5a5a24e189dd9ffe1b3c604b93f5b"
+}

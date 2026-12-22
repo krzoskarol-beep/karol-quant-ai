@@ -403,6 +403,13 @@ def run_copy_cycle(conn, broker, prices, portfolio_id="main_copy", top_k=5):
         return []
     ranked_ids = {r["investor_id"] for r in ranked}
     val = broker.equity(portfolio_id, prices)
+    if not val["complete"]:
+        # Audyt v6 (pkt 4): equity=None przy niekompletnej wycenie —
+        # kopiowanie NIE może liczyć targetów z fikcyjnej liczby
+        # (wcześniej: sama gotówka). Brak wyceny = brak operacji.
+        log.warning("copy: wycena %s niekompletna (brak: %s) — brak operacji",
+                    portfolio_id, val["missing"])
+        return []
     equity = val["equity"]
     desired = {}  # (investor, coin) -> {side, share}
     snapshot_status = {}  # investor_id -> "OK" | "ERROR"

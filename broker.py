@@ -27,6 +27,7 @@ from decimal import Decimal, ROUND_DOWN
 
 import config
 import db
+import precision as precision_mod
 from money import D, Q8, f, q_money, q_price, q_qty
 
 log = logging.getLogger("quant.broker")
@@ -184,15 +185,22 @@ class PaperBroker:
     # ------------------------------------------------------------ wycena (Etap 1.2)
     def equity(self, pid, prices):
         """Wycena portfela. Zwraca dict:
-        {equity, cash, complete, missing, stale, as_of}.
-        Brak ceny pozycji => complete=False i equity = OSTATNIA POPRAWNA wycena
-        (stale=True, as_of = jej czas) albo — gdy jej brak — wycena częściowa
-        oznaczona jako niekompletna. NIGDY nie podstawiamy avg_price za cenę.
+        {equity, cash, complete, missing, stale, as_of, last_complete_equity}.
+
+        Audyt v6 (pkt 4): przy braku ceny choćby jednej otwartej pozycji
+        equity = None — ŻADNA liczba nie udaje prawdziwej wyceny. Wcześniej
+        zwracana była sama gotówka (pozycja wyceniona na 0), co w raporcie
+        dało fikcyjną stratę 17 343,75 USD, a gdy istniała starsza wycena —
+        jej wartość jako bieżąca. Ostatnia kompletna wycena jest dostępna
+        wyłącznie osobno jako last_complete_equity (z as_of = jej czas,
+        stale=True) i NIE wolno jej publikować jako bieżącego equity.
+        NIGDY nie podstawiamy avg_price za cenę.
         """
         pf = self.get_portfolio(pid)
         if not pf:
-            return {"equity": 0.0, "cash": 0.0, "complete": False,
-                    "missing": [], "stale": True, "as_of": None}
+            return {"equity": None, "cash": 0.0, "complete": False,
+                    "missing": [], "stale": True, "as_of": None,
+                    "last_complete_equity": None}
         prices = prices or {}
         missing = []
         eq = D(pf["cash"])
@@ -204,18 +212,19 @@ class PaperBroker:
                 eq += D(pos["qty"]) * D(p)
         if not missing:
             return {"equity": f(q_money(eq)), "cash": pf["cash"], "complete": True,
-                    "missing": [], "stale": False, "as_of": db.now()}
+                    "missing": [], "stale": False, "as_of": db.now(),
+                    "last_complete_equity": f(q_money(eq))}
         last = self._last_complete_valuation(pid)
         db.log_audit(self.conn, "valuation", False,
                      {"portfolio": pid, "missing_prices": missing,
-                      "note": "wycena niekompletna — użyto ostatniej poprawnej"})
-        if last is not None:
-            return {"equity": last["equity"], "cash": pf["cash"], "complete": False,
-                    "missing": missing, "stale": True, "as_of": last["ts"]}
-        return {"equity": f(q_money(eq)), "cash": pf["cash"], "complete": False,
-                "missing": missing, "stale": True, "as_of": None}
+                      "note": "wycena niekompletna — equity=None (audyt v6)"})
+        return {"equity": None, "cash": pf["cash"], "complete": False,
+                "missing": missing, "stale": True,
+                "as_of": last["ts"] if last is not None else None,
+                "last_complete_equity": last["equity"] if last is not None else None}
 
     def equity_value(self, pid, prices):
+        """Liczba equity albo None przy niekompletnej wycenie (audyt v6)."""
         return self.equity(pid, prices)["equity"]
 
     def _last_complete_valuation(self, pid):
@@ -237,18 +246,26 @@ class PaperBroker:
     def snapshot_equity(self, pid, prices):
         """Zapisuje wycenę. Audyt v2 (P0-3): snapshot do equity_snapshots
         (seria ATH/drawdown) powstaje WYŁĄCZNIE z kompletnej wyceny.
-        Niekompletna jest zapisywana tylko w valuations z complete=0 —
-        nigdy jako świeży punkt serii kapitału."""
+
+        Audyt v6 (pkt 4) — wybór udokumentowany: przy niekompletnej
+        wycenie NIE zapisujemy nic — ani do equity_snapshots, ani do
+        valuations. Wcześniej valuations dostawał wiersz complete=0 z
+        liczbą = sama gotówka, którą część czytelników (raport/API)
+        mogła wziąć za wycenę; equity=None nie da się też uczciwie
+        zapisać w kolumnie REAL NOT NULL. Brak wiersza + wpis audit_log
+        z equity() to jawny sygnał niekompletności."""
         val = self.equity(pid, prices)
+        if not val["complete"]:
+            self.conn.commit()
+            return val
         self.conn.execute(
             "INSERT OR REPLACE INTO valuations VALUES (?,?,?,?,?,?)",
             (pid, db.now(), val["equity"], val["cash"],
-             1 if val["complete"] else 0, json.dumps(val["missing"])))
-        if val["complete"]:
-            exp = self.exposure(pid, prices)
-            self.conn.execute(
-                "INSERT OR REPLACE INTO equity_snapshots VALUES (?,?,?,?,?)",
-                (pid, db.now(), val["equity"], val["cash"], exp or 0.0))
+             1, json.dumps(val["missing"])))
+        exp = self.exposure(pid, prices)
+        self.conn.execute(
+            "INSERT OR REPLACE INTO equity_snapshots VALUES (?,?,?,?,?)",
+            (pid, db.now(), val["equity"], val["cash"], exp or 0.0))
         self.conn.commit()
         return val
 
@@ -328,6 +345,25 @@ class PaperBroker:
                 return reject("GLOBAL_STOP aktywny — wykonania zablokowane")
             if price is None or D(price) <= 0:
                 return reject("brak ceny wykonania")
+            # Audyt v6 (pkt 3): precyzja giełdy PRZED wykonaniem — cena
+            # referencyjna w dół do tick size, ilość w dół do step size;
+            # ilość/notional poniżej minimum = jawne odrzucenie, nie dust.
+            prec = precision_mod.get_precision(symbol)
+            price = float(precision_mod.floor_to_tick(D(price), prec))
+            if price <= 0:
+                return reject(f"cena po normalizacji do tick {prec.tick_size} = 0")
+            if qty is not None:
+                qty_norm = precision_mod.floor_to_step(D(qty), prec)
+                if qty_norm <= 0:
+                    return reject(
+                        f"qty {qty} poniżej step size {prec.step_size} "
+                        f"dla {symbol} (min_qty {prec.min_qty}) — "
+                        f"precision: odrzucenie zamiast dust")
+                qty = float(qty_norm)
+            if notional is not None and D(notional) < D(prec.min_notional):
+                return reject(
+                    f"notional {notional} poniżej min_notional "
+                    f"{prec.min_notional} dla {symbol} — precision")
             if side == "BUY" and _veto_fn is not None:
                 vetoed, vreason = _veto_fn(conn, symbol)
                 if vetoed:
@@ -423,6 +459,16 @@ class PaperBroker:
                 model = "legacy"
             if not plan or not plan["fills"]:
                 return reject("brak realizacji (brak płynności/środków)")
+            # Audyt v6 (pkt 3): ostateczna bramka precyzji — każdy fill
+            # (orderbook, legacy, przycięcia) normalizowany do step/tick;
+            # fill poniżej min_qty/min_notional jest ODRZUCANY z planu,
+            # nigdy wykonywany jako dust.
+            plan, gate_reason = self._precision_gate(symbol, plan)
+            if gate_reason is not None:
+                return reject(gate_reason)
+            if not plan or not plan["fills"]:
+                return reject("brak realizacji po bramce precision "
+                              "(wszystkie fille poniżej min_notional/step)")
             if side == "BUY":
                 # Audyt v4 (P0-1): limit ekspozycji na OSTATECZNYM planie.
                 plan, limit_reason = self._enforce_plan_position_limit(
@@ -536,7 +582,10 @@ class PaperBroker:
             unit_cost = D(fl["price"]) * (Decimal(1) + rate)
             if unit_cost <= 0 or D(fl["qty"]) <= 0:
                 break
-            take = (remaining / unit_cost).quantize(Q8, rounding=ROUND_DOWN)
+            # Audyt v6 (pkt 3): przycięcie do step size symbolu (nie Q8) —
+            # to ta resztka generowała fille-dust typu 0,00000008 ADA.
+            prec = precision_mod.get_precision(symbol)
+            take = precision_mod.floor_to_step(remaining / unit_cost, prec)
             if take <= 0:
                 break
             if take > D(fl["qty"]):
@@ -544,11 +593,14 @@ class PaperBroker:
             gross2 = q_money(take * D(fl["price"]))
             fee2 = q_money(gross2 * rate)
             while gross2 + fee2 > remaining and take > 0:
-                take -= Q8
+                take -= D(prec.step_size)
                 gross2 = q_money(take * D(fl["price"]))
                 fee2 = q_money(gross2 * rate)
             if take <= 0:
                 break
+            ok, _why = precision_mod.fill_ok(take, D(fl["price"]), prec)
+            if not ok:
+                break  # resztka poniżej min_qty/min_notional — nie wykonywać
             slip2 = q_money(D(fl["slippage"]) * take / D(fl["qty"]))
             kept.append({**fl, "qty": q_qty(take), "gross": gross2,
                          "fee": fee2, "slippage": slip2})
@@ -570,6 +622,49 @@ class PaperBroker:
                     D(str(plan["unfilled_qty"])) + (total_qty - new_qty))
         return plan, None
 
+    def _precision_gate(self, symbol, plan):
+        """Audyt v6 (pkt 3): bramka precyzji na gotowym planie filli.
+
+        Każdy fill: qty w dół do step size, cena w dół do tick size,
+        gross/fee przeliczone proporcjonalnie. Fill, który po
+        normalizacji nie spełnia min_qty/min_notional, jest usuwany
+        z planu (resztka partial fill nie jest wykonywana jako dust).
+        Zwraca (plan, None) albo (None, powód), gdy plan był pusty /
+        wszystkie fille odpadły z powodu precyzji."""
+        prec = precision_mod.get_precision(symbol)
+        kept, dropped = [], False
+        for fl in plan["fills"]:
+            q0, p0 = D(fl["qty"]), D(fl["price"])
+            q = precision_mod.floor_to_step(q0, prec)
+            p = precision_mod.floor_to_tick(p0, prec)
+            ok, _why = precision_mod.fill_ok(q, p, prec)
+            if not ok:
+                dropped = True
+                continue
+            if q == q0 and p == p0:
+                kept.append(fl)
+                continue
+            dropped = True
+            gross0 = D(fl["gross"])
+            rate = (D(fl["fee"]) / gross0) if gross0 > 0 else D(0)
+            gross = q_money(q * p)
+            kept.append({**fl, "qty": q_qty(q), "price": q_price(p),
+                         "gross": gross, "fee": q_money(gross * rate),
+                         "slippage": q_money(D(fl["slippage"]) * q / q0)
+                         if q0 > 0 else D(0)})
+        if not kept:
+            return None, (f"precision: wszystkie fille {symbol} poniżej "
+                          f"min_notional {prec.min_notional} / step "
+                          f"{prec.step_size} — odrzucenie zamiast dust")
+        if dropped:
+            new_qty = sum((D(fl["qty"]) for fl in kept), D(0))
+            new_gross = sum((D(fl["gross"]) for fl in kept), D(0))
+            plan = {**plan, "fills": kept, "status": "PARTIAL",
+                    "filled_qty": float(new_qty)}
+            if new_qty > 0:
+                plan["vwap"] = float(q_price(new_gross / new_qty))
+        return plan, None
+
     def _insert_order(self, base, status, model):
         self.conn.execute(
             "INSERT INTO orders(order_id, idempotency_key, portfolio_id, symbol, side,"
@@ -586,6 +681,10 @@ class PaperBroker:
         slip = D(str(slippage_rate(market_move_pct, volatility)))
         fee_rate = D(str(config.FEE_RATE))
         price_d = D(price)
+        # Audyt v6 (pkt 3): także ścieżka legacy podlega precyzji giełdy —
+        # cena wykonania w dół do tick, ilości w dół do step, chunki
+        # poniżej min_qty/min_notional pomijane (nie wykonywane jako dust).
+        prec = precision_mod.get_precision(symbol)
         fills = []
         if side == "BUY":
             want = D(notional) if notional is not None else D(qty) * price_d
@@ -597,15 +696,24 @@ class PaperBroker:
             cash_left = D(pf["cash"])
             for frac in self._chunks(float(want)):
                 part = q_money(want * D(str(frac)))
-                exec_price = q_price(price_d * (Decimal(1) + slip))
-                q = q_qty(part / exec_price)
+                exec_price = precision_mod.floor_to_tick(
+                    price_d * (Decimal(1) + slip), prec)
+                if exec_price <= 0:
+                    break
+                q = precision_mod.floor_to_step(part / exec_price, prec)
+                part = q_money(q * exec_price)
                 fee = q_money(part * fee_rate)
                 if cash_left < part + fee:
                     part = q_money(cash_left / (Decimal(1) + fee_rate))
                     fee = q_money(part * fee_rate)
-                    q = q_qty(part / exec_price)
+                    q = precision_mod.floor_to_step(part / exec_price, prec)
+                    part = q_money(q * exec_price)
+                    fee = q_money(part * fee_rate)
                     if part < 1:
                         break
+                ok, _why = precision_mod.fill_ok(q, exec_price, prec)
+                if not ok:
+                    continue  # chunk-dust: pomijamy, nie wykonujemy
                 cash_left -= part + fee
                 fills.append({"qty": q, "price": exec_price, "gross": part,
                               "fee": fee, "slippage": q_money(part * slip)})
@@ -615,12 +723,21 @@ class PaperBroker:
         if not pos or D(pos["qty"]) <= 0:
             return None
         sell_qty = D(pos["qty"]) if qty is None else min(D(qty), D(pos["qty"]))
+        sell_qty = precision_mod.floor_to_step(sell_qty, prec)
+        if sell_qty <= 0:
+            return None
         total = sell_qty * price_d
         for frac in self._chunks(float(total)):
-            q = q_qty(sell_qty * D(str(frac)))
-            exec_price = q_price(price_d * (Decimal(1) - slip))
+            q = precision_mod.floor_to_step(sell_qty * D(str(frac)), prec)
+            exec_price = precision_mod.floor_to_tick(
+                price_d * (Decimal(1) - slip), prec)
+            if exec_price <= 0:
+                break
             gross = q_money(q * exec_price)
             fee = q_money(gross * fee_rate)
+            ok, _why = precision_mod.fill_ok(q, exec_price, prec)
+            if not ok:
+                continue  # chunk-dust: pomijamy, nie wykonujemy
             fills.append({"qty": q, "price": exec_price, "gross": gross,
                           "fee": fee, "slippage": q_money(gross * slip)})
         return {"fills": fills, "status": "FILLED" if fills else "REJECTED"}
