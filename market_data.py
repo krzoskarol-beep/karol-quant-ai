@@ -204,3 +204,64 @@ def latest_prices(conn, symbols=None):
         if not df.empty:
             prices[sym] = float(df["close"].iloc[-1])
     return prices
+
+
+# ------------------------------------------------- świeżość i zgodność cen
+# Poprawka 2026-12-29 (pkt 4 audytu): nie ufamy cenom bez weryfikacji.
+# Cena jest użyteczna do handlu TYLKO gdy: (1) znamy jej timestamp i jest
+# świeża (config.PRICE_MAX_AGE_SEC), (2) dla BTC/ETH zgadza się z niezależnym
+# feedem CoinGecko w granicach config.PRICE_CROSS_FEED_MAX_DEV_PCT.
+# Brak weryfikacji (brak świecy, błąd feeda) = NIEPOPRAWNA (fail-closed).
+_COINGECKO_IDS = {"BTCUSDT": "bitcoin", "ETHUSDT": "ethereum", "SOLUSDT": "solana",
+                  "XRPUSDT": "ripple", "DOGEUSDT": "dogecoin", "ADAUSDT": "cardano",
+                  "LINKUSDT": "chainlink", "AVAXUSDT": "avalanche-2"}
+
+
+def fetch_coingecko_price(symbol):
+    """Aktualna cena z niezależnego feeda (CoinGecko /simple/price)."""
+    coin = _COINGECKO_IDS[symbol]
+    r = _get(f"{config.COINGECKO_BASE}/api/v3/simple/price",
+             {"ids": coin, "vs_currencies": "usd"})
+    return float(r.json()[coin]["usd"])
+
+
+def validate_prices(conn, now=None, cross_check=fetch_coingecko_price):
+    """Weryfikuje ceny z cache świec. Zwraca {symbol: {ok, price, last_open_time,
+    age_sec, cross_price, cross_dev_pct, problems[]}}.
+    cross_check jest wstrzykiwalny (testy nie robią sieci)."""
+    now = int(time.time()) if now is None else now
+    out = {}
+    for sym in config.CRYPTO_SYMBOLS:
+        df = load_candles(conn, sym)
+        problems = []
+        price = None
+        last_open = None
+        age = None
+        if df is None or df.empty:
+            problems.append("brak świec w cache")
+        else:
+            last_open = int(df["open_time"].iloc[-1])
+            price = float(df["close"].iloc[-1])
+            age = now - last_open
+            if age > config.PRICE_MAX_AGE_SEC:
+                problems.append(
+                    f"cena nieaktualna: wiek {age}s > próg {config.PRICE_MAX_AGE_SEC}s")
+            if price <= 0:
+                problems.append("cena <= 0")
+        cross_price = None
+        cross_dev = None
+        if sym in config.PRICE_CROSS_FEED_SYMBOLS and price:
+            try:
+                cross_price = cross_check(sym)
+                cross_dev = abs(price - cross_price) / cross_price * 100.0
+                if cross_dev > config.PRICE_CROSS_FEED_MAX_DEV_PCT:
+                    problems.append(
+                        f"rozjazd z CoinGecko: {cross_dev:.2f}% > "
+                        f"{config.PRICE_CROSS_FEED_MAX_DEV_PCT}%")
+            except Exception as e:
+                problems.append(f"brak weryfikacji CoinGecko: {e}")
+        out[sym] = {"ok": not problems, "price": price,
+                    "last_open_time": last_open, "age_sec": age,
+                    "cross_price": cross_price, "cross_dev_pct": cross_dev,
+                    "problems": problems}
+    return out

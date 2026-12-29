@@ -1,0 +1,2002 @@
+{
+  "meta": {
+    "db": "/tmp/quant_work.db (read-only copy)",
+    "window_utc": [
+      "2026-12-21T05:14:00+00:00",
+      "2026-12-29T14:14:00+00:00"
+    ],
+    "valuation_method": "per portfel ostatnia complete=1 z ts <= koniec minuty cyklu (T+59 s)",
+    "trades_filter": "tylko gross>0 (58 877 rekordow qty=0/gross=0 to blad silnika — wykluczone)",
+    "note_pre_window_trades": "116 transakcji gross>0 ma ts przed pierwsza wycena (start handlu ~03:21 UTC 21.12); wliczono je do replay, bo PnL rzeczywisty je obejmuje (baseline replay odtwarza go co do centa)",
+    "control_numbers": {
+      "n_portfolios_at_check": 112,
+      "sum_equity_2026-12-29_00:14": 853415.77,
+      "expected": 853415.77,
+      "total_initial_capital": 870000.0,
+      "pnl_24h": -4287.28,
+      "expected_24h": -4287.28,
+      "pnl_7d": -12784.23,
+      "expected_7d": -12784.23
+    },
+    "confidence_by_reason": {
+      "capital_protection": {
+        "n": 155,
+        "avg_confidence": null,
+        "min_confidence": null,
+        "max_confidence": null,
+        "with_decision": 0
+      },
+      "copy:hyperliquid": {
+        "n": 1,
+        "avg_confidence": 0.7,
+        "min_confidence": 0.7,
+        "max_confidence": 0.7,
+        "with_decision": 1
+      },
+      "copy:investor_closed": {
+        "n": 1,
+        "avg_confidence": 0.7,
+        "min_confidence": 0.7,
+        "max_confidence": 0.7,
+        "with_decision": 1
+      },
+      "signal:BRK": {
+        "n": 8,
+        "avg_confidence": 0.7,
+        "min_confidence": 0.7,
+        "max_confidence": 0.7,
+        "with_decision": 8
+      },
+      "signal:CPY": {
+        "n": 452,
+        "avg_confidence": 0.6569674267611737,
+        "min_confidence": 0.5512645249487353,
+        "max_confidence": 0.9,
+        "with_decision": 452
+      },
+      "signal:DPM": {
+        "n": 1527,
+        "avg_confidence": 0.55,
+        "min_confidence": 0.55,
+        "max_confidence": 0.55,
+        "with_decision": 1527
+      },
+      "signal:HYB": {
+        "n": 620,
+        "avg_confidence": 0.6,
+        "min_confidence": 0.6,
+        "max_confidence": 0.6,
+        "with_decision": 620
+      },
+      "signal:MLX": {
+        "n": 144,
+        "avg_confidence": 0.596100862983513,
+        "min_confidence": 0.5535415485667512,
+        "max_confidence": 0.6622872982129249,
+        "with_decision": 144
+      },
+      "signal:MOM": {
+        "n": 361,
+        "avg_confidence": 0.7427518389547858,
+        "min_confidence": 0.6,
+        "max_confidence": 0.8999999999999999,
+        "with_decision": 361
+      },
+      "signal:MRV": {
+        "n": 738,
+        "avg_confidence": 0.62,
+        "min_confidence": 0.62,
+        "max_confidence": 0.62,
+        "with_decision": 738
+      },
+      "signal:NWS": {
+        "n": 33,
+        "avg_confidence": 0.8061212121212121,
+        "min_confidence": 0.738,
+        "max_confidence": 0.8500000000000001,
+        "with_decision": 33
+      },
+      "signal:TRD": {
+        "n": 1870,
+        "avg_confidence": 0.65,
+        "min_confidence": 0.65,
+        "max_confidence": 0.65,
+        "with_decision": 1870
+      },
+      "test_drop_reaction": {
+        "n": 6,
+        "avg_confidence": null,
+        "min_confidence": null,
+        "max_confidence": null,
+        "with_decision": 0
+      },
+      "test_final": {
+        "n": 6,
+        "avg_confidence": null,
+        "min_confidence": null,
+        "max_confidence": null,
+        "with_decision": 0
+      },
+      "test_trail": {
+        "n": 2,
+        "avg_confidence": null,
+        "min_confidence": null,
+        "max_confidence": null,
+        "with_decision": 0
+      },
+      "trailing_stop": {
+        "n": 3997,
+        "avg_confidence": 1.0,
+        "min_confidence": 1.0,
+        "max_confidence": 1.0,
+        "with_decision": 3997
+      }
+    }
+  },
+  "A_live": [
+    {
+      "portfolio": "main_breakout",
+      "initial_capital": 20000.0,
+      "final_equity": 19887.17,
+      "pnl": -112.83,
+      "roi_pct": -0.564,
+      "trades_gross_pos": 2,
+      "fees": 9.89,
+      "slippage": 2.45,
+      "sharpe_hourly_ann": -11.92,
+      "max_drawdown_pct": -0.564
+    },
+    {
+      "portfolio": "main_copy",
+      "initial_capital": 15000.0,
+      "final_equity": 14986.52,
+      "pnl": -13.48,
+      "roi_pct": -0.09,
+      "trades_gross_pos": 2,
+      "fees": 7.49,
+      "slippage": 3.74,
+      "sharpe_hourly_ann": -9.231,
+      "max_drawdown_pct": -0.09
+    },
+    {
+      "portfolio": "main_core",
+      "initial_capital": 50000.0,
+      "final_equity": 46209.88,
+      "pnl": -3790.12,
+      "roi_pct": -7.58,
+      "trades_gross_pos": 505,
+      "fees": 2054.91,
+      "slippage": 671.1,
+      "sharpe_hourly_ann": -13.27,
+      "max_drawdown_pct": -6.987
+    },
+    {
+      "portfolio": "main_defensive",
+      "initial_capital": 30000.0,
+      "final_equity": 28928.17,
+      "pnl": -1071.83,
+      "roi_pct": -3.573,
+      "trades_gross_pos": 263,
+      "fees": 817.0,
+      "slippage": 229.65,
+      "sharpe_hourly_ann": -7.061,
+      "max_drawdown_pct": -4.059
+    },
+    {
+      "portfolio": "main_dynamic",
+      "initial_capital": 25000.0,
+      "final_equity": 24636.48,
+      "pnl": -363.52,
+      "roi_pct": -1.454,
+      "trades_gross_pos": 430,
+      "fees": 1072.78,
+      "slippage": 259.46,
+      "sharpe_hourly_ann": -1.286,
+      "max_drawdown_pct": -7.008
+    },
+    {
+      "portfolio": "main_hybrid",
+      "initial_capital": 25000.0,
+      "final_equity": 23123.59,
+      "pnl": -1876.41,
+      "roi_pct": -7.506,
+      "trades_gross_pos": 539,
+      "fees": 1323.68,
+      "slippage": 368.05,
+      "sharpe_hourly_ann": -8.256,
+      "max_drawdown_pct": -10.48
+    },
+    {
+      "portfolio": "main_meanrev",
+      "initial_capital": 20000.0,
+      "final_equity": 19289.7,
+      "pnl": -710.3,
+      "roi_pct": -3.551,
+      "trades_gross_pos": 158,
+      "fees": 544.73,
+      "slippage": 148.79,
+      "sharpe_hourly_ann": -7.017,
+      "max_drawdown_pct": -4.048
+    },
+    {
+      "portfolio": "main_ml",
+      "initial_capital": 15000.0,
+      "final_equity": 15000.0,
+      "pnl": 0.0,
+      "roi_pct": 0.0,
+      "trades_gross_pos": 0,
+      "fees": 0,
+      "slippage": 0,
+      "sharpe_hourly_ann": null,
+      "max_drawdown_pct": 0.0
+    },
+    {
+      "portfolio": "main_momentum",
+      "initial_capital": 20000.0,
+      "final_equity": 20317.68,
+      "pnl": 317.68,
+      "roi_pct": 1.588,
+      "trades_gross_pos": 154,
+      "fees": 364.56,
+      "slippage": 100.66,
+      "sharpe_hourly_ann": -0.296,
+      "max_drawdown_pct": -4.666
+    },
+    {
+      "portfolio": "main_news",
+      "initial_capital": 15000.0,
+      "final_equity": 15000.0,
+      "pnl": 0.0,
+      "roi_pct": 0.0,
+      "trades_gross_pos": 0,
+      "fees": 0,
+      "slippage": 0,
+      "sharpe_hourly_ann": null,
+      "max_drawdown_pct": 0.0
+    },
+    {
+      "portfolio": "main_trend",
+      "initial_capital": 20000.0,
+      "final_equity": 18277.95,
+      "pnl": -1722.05,
+      "roi_pct": -8.61,
+      "trades_gross_pos": 317,
+      "fees": 1073.3,
+      "slippage": 305.98,
+      "sharpe_hourly_ann": -8.87,
+      "max_drawdown_pct": -10.504
+    },
+    {
+      "portfolio": "main_whale",
+      "initial_capital": 15000.0,
+      "final_equity": 15000.0,
+      "pnl": 0.0,
+      "roi_pct": 0.0,
+      "trades_gross_pos": 0,
+      "fees": 0,
+      "slippage": 0,
+      "sharpe_hourly_ann": null,
+      "max_drawdown_pct": 0.0
+    },
+    {
+      "portfolio": "LAB (100 portfeli)",
+      "initial_capital": 600000.0,
+      "final_equity": 589085.4,
+      "pnl": -10914.6,
+      "roi_pct": -1.819,
+      "trades_gross_pos": 7551,
+      "fees": 7538.91,
+      "slippage": 1906.94,
+      "sharpe_hourly_ann": -8.862,
+      "max_drawdown_pct": -2.278
+    },
+    {
+      "portfolio": "SYSTEM (112 portfeli)",
+      "initial_capital": 870000.0,
+      "final_equity": 849742.57,
+      "pnl": -20257.43,
+      "roi_pct": -2.328,
+      "trades_gross_pos": 9921,
+      "fees": 14807.24,
+      "slippage": 3996.83,
+      "sharpe_hourly_ann": -9.2,
+      "max_drawdown_pct": -3.034
+    }
+  ],
+  "B_benchmarks": {
+    "BTCUSDT": {
+      "start_close": 45773.54,
+      "end_close": 48307.14,
+      "roi_pct": 5.535
+    },
+    "ETHUSDT": {
+      "start_close": 1514.17,
+      "end_close": 1548.75,
+      "roi_pct": 2.284
+    },
+    "BTC_buy_hold_roi_pct": 5.535,
+    "ETH_buy_hold_roi_pct": 2.284,
+    "basket_50_50_roi_pct": 3.909,
+    "cash_roi_pct": 0.0,
+    "window": {
+      "start_candle_open": "2026-12-21T05:00:00+00:00",
+      "end_candle_open": "2026-12-29T14:00:00+00:00"
+    }
+  },
+  "C_replay": {
+    "BASELINE": {
+      "per_portfolio": {
+        "main_breakout": {
+          "pnl": -112.83,
+          "trades_executed": 2,
+          "fees": 9.89,
+          "slippage": 2.45,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_copy": {
+          "pnl": -13.48,
+          "trades_executed": 2,
+          "fees": 7.49,
+          "slippage": 3.74,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_core": {
+          "pnl": -3790.11,
+          "trades_executed": 505,
+          "fees": 2054.91,
+          "slippage": 671.1,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_defensive": {
+          "pnl": -1071.83,
+          "trades_executed": 263,
+          "fees": 817.0,
+          "slippage": 229.65,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 21686.16,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_dynamic": {
+          "pnl": -363.51,
+          "trades_executed": 430,
+          "fees": 1072.78,
+          "slippage": 259.46,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_hybrid": {
+          "pnl": -1876.41,
+          "trades_executed": 539,
+          "fees": 1323.68,
+          "slippage": 368.05,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 17334.72,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_meanrev": {
+          "pnl": -710.3,
+          "trades_executed": 158,
+          "fees": 544.73,
+          "slippage": 148.79,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 14460.63,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_ml": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_momentum": {
+          "pnl": 317.68,
+          "trades_executed": 154,
+          "fees": 364.56,
+          "slippage": 100.66,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_news": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_trend": {
+          "pnl": -1722.05,
+          "trades_executed": 317,
+          "fees": 1073.3,
+          "slippage": 305.98,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": -0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_whale": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        }
+      },
+      "aggregate_main12": {
+        "pnl": -9342.83,
+        "trades": 2370,
+        "fees": 7268.33,
+        "slippage": 2089.88,
+        "total_costs": 9358.21,
+        "portfolios_with_material_shorts_at_end": 0,
+        "aggregate_short_value_at_end": 0
+      }
+    },
+    "CAP5": {
+      "per_portfolio": {
+        "main_breakout": {
+          "pnl": -112.83,
+          "trades_executed": 2,
+          "fees": 9.89,
+          "slippage": 2.45,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_copy": {
+          "pnl": -13.48,
+          "trades_executed": 2,
+          "fees": 7.49,
+          "slippage": 3.74,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_core": {
+          "pnl": -94.61,
+          "trades_executed": 45,
+          "fees": 183.34,
+          "slippage": 126.18,
+          "saved_fees_plus_slippage_vs_baseline": 2416.49,
+          "end_position_value": -57117.51,
+          "short_positions_at_end": {
+            "BTCUSDT": -0.39907802,
+            "ETHUSDT": -24.43208825
+          },
+          "short_value_at_end": -57117.51
+        },
+        "main_defensive": {
+          "pnl": 894.89,
+          "trades_executed": 39,
+          "fees": 147.64,
+          "slippage": 33.06,
+          "saved_fees_plus_slippage_vs_baseline": 865.95,
+          "end_position_value": 29730.17,
+          "short_positions_at_end": {
+            "SOLUSDT": -43.40247657,
+            "LINKUSDT": -729.71471097
+          },
+          "short_value_at_end": -8081.28
+        },
+        "main_dynamic": {
+          "pnl": 156.43,
+          "trades_executed": 37,
+          "fees": 106.0,
+          "slippage": 24.06,
+          "saved_fees_plus_slippage_vs_baseline": 1202.18,
+          "end_position_value": -4916.85,
+          "short_positions_at_end": {
+            "BTCUSDT": -0.10762763,
+            "DOGEUSDT": -85473.29392096,
+            "SOLUSDT": -102.4799713,
+            "ADAUSDT": -49316.3550876
+          },
+          "short_value_at_end": -21312.54
+        },
+        "main_hybrid": {
+          "pnl": 1032.78,
+          "trades_executed": 45,
+          "fees": 126.88,
+          "slippage": 40.58,
+          "saved_fees_plus_slippage_vs_baseline": 1524.26,
+          "end_position_value": 4821.04,
+          "short_positions_at_end": {
+            "BTCUSDT": -0.11504308,
+            "SOLUSDT": -2.13247079,
+            "LINKUSDT": -803.55402717,
+            "DOGEUSDT": -125274.63601503
+          },
+          "short_value_at_end": -17526.77
+        },
+        "main_meanrev": {
+          "pnl": 410.98,
+          "trades_executed": 39,
+          "fees": 149.95,
+          "slippage": 47.53,
+          "saved_fees_plus_slippage_vs_baseline": 496.04,
+          "end_position_value": 22071.27,
+          "short_positions_at_end": {
+            "SOLUSDT": -84.23996794,
+            "LINKUSDT": -1049.3736975
+          },
+          "short_value_at_end": -12920.15
+        },
+        "main_ml": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_momentum": {
+          "pnl": 477.16,
+          "trades_executed": 36,
+          "fees": 88.95,
+          "slippage": 21.83,
+          "saved_fees_plus_slippage_vs_baseline": 354.45,
+          "end_position_value": 15736.38,
+          "short_positions_at_end": {
+            "DOGEUSDT": -102098.91645546,
+            "BTCUSDT": -0.10532403
+          },
+          "short_value_at_end": -9804.87
+        },
+        "main_news": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_trend": {
+          "pnl": -24.29,
+          "trades_executed": 40,
+          "fees": 146.79,
+          "slippage": 57.98,
+          "saved_fees_plus_slippage_vs_baseline": 1174.51,
+          "end_position_value": 12494.83,
+          "short_positions_at_end": {
+            "XRPUSDT": -11996.60445886
+          },
+          "short_value_at_end": -9032.24
+        },
+        "main_whale": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        }
+      },
+      "aggregate_main12": {
+        "pnl": 2727.02,
+        "trades": 285,
+        "fees": 966.92,
+        "slippage": 357.42,
+        "total_costs": 1324.33,
+        "portfolios_with_material_shorts_at_end": 7,
+        "aggregate_short_value_at_end": -135795.38
+      }
+    },
+    "CAP10": {
+      "per_portfolio": {
+        "main_breakout": {
+          "pnl": -112.83,
+          "trades_executed": 2,
+          "fees": 9.89,
+          "slippage": 2.45,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_copy": {
+          "pnl": -13.48,
+          "trades_executed": 2,
+          "fees": 7.49,
+          "slippage": 3.74,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_core": {
+          "pnl": -671.65,
+          "trades_executed": 90,
+          "fees": 384.01,
+          "slippage": 214.26,
+          "saved_fees_plus_slippage_vs_baseline": 2127.75,
+          "end_position_value": -32618.46,
+          "short_positions_at_end": {
+            "BTCUSDT": -0.26570946,
+            "ETHUSDT": -12.7733966
+          },
+          "short_value_at_end": -32618.46
+        },
+        "main_defensive": {
+          "pnl": 106.0,
+          "trades_executed": 72,
+          "fees": 266.44,
+          "slippage": 71.42,
+          "saved_fees_plus_slippage_vs_baseline": 708.79,
+          "end_position_value": 64473.65,
+          "short_positions_at_end": {
+            "SOLUSDT": -85.04084953,
+            "LINKUSDT": -955.11471096
+          },
+          "short_value_at_end": -12257.57
+        },
+        "main_dynamic": {
+          "pnl": 863.67,
+          "trades_executed": 72,
+          "fees": 183.3,
+          "slippage": 50.18,
+          "saved_fees_plus_slippage_vs_baseline": 1098.76,
+          "end_position_value": -28720.59,
+          "short_positions_at_end": {
+            "BTCUSDT": -0.2525036,
+            "DOGEUSDT": -128209.94088144,
+            "SOLUSDT": -211.2330121,
+            "ADAUSDT": -49316.3550876,
+            "XRPUSDT": -20.6905321
+          },
+          "short_value_at_end": -36772.99
+        },
+        "main_hybrid": {
+          "pnl": 1356.82,
+          "trades_executed": 90,
+          "fees": 240.76,
+          "slippage": 81.1,
+          "saved_fees_plus_slippage_vs_baseline": 1369.86,
+          "end_position_value": 12421.46,
+          "short_positions_at_end": {
+            "BTCUSDT": -0.08660308,
+            "SOLUSDT": -103.75586467,
+            "LINKUSDT": -1594.34053409
+          },
+          "short_value_at_end": -22371.41
+        },
+        "main_meanrev": {
+          "pnl": -98.0,
+          "trades_executed": 69,
+          "fees": 272.26,
+          "slippage": 73.14,
+          "saved_fees_plus_slippage_vs_baseline": 348.11,
+          "end_position_value": 36251.78,
+          "short_positions_at_end": {
+            "LINKUSDT": -636.79946761
+          },
+          "short_value_at_end": -4798.28
+        },
+        "main_ml": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_momentum": {
+          "pnl": 443.48,
+          "trades_executed": 66,
+          "fees": 172.17,
+          "slippage": 37.26,
+          "saved_fees_plus_slippage_vs_baseline": 255.8,
+          "end_position_value": 49269.03,
+          "short_positions_at_end": {
+            "DOGEUSDT": -68047.90380966
+          },
+          "short_value_at_end": -3143.81
+        },
+        "main_news": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_trend": {
+          "pnl": -289.75,
+          "trades_executed": 75,
+          "fees": 276.01,
+          "slippage": 91.72,
+          "saved_fees_plus_slippage_vs_baseline": 1011.54,
+          "end_position_value": -452.18,
+          "short_positions_at_end": {
+            "ETHUSDT": -2.98222873,
+            "BTCUSDT": -0.01762466,
+            "XRPUSDT": -5978.17817158
+          },
+          "short_value_at_end": -9971.09
+        },
+        "main_whale": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        }
+      },
+      "aggregate_main12": {
+        "pnl": 1584.26,
+        "trades": 538,
+        "fees": 1812.33,
+        "slippage": 625.27,
+        "total_costs": 2437.6,
+        "portfolios_with_material_shorts_at_end": 7,
+        "aggregate_short_value_at_end": -121933.63
+      }
+    },
+    "CAP20": {
+      "per_portfolio": {
+        "main_breakout": {
+          "pnl": -112.83,
+          "trades_executed": 2,
+          "fees": 9.89,
+          "slippage": 2.45,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_copy": {
+          "pnl": -13.48,
+          "trades_executed": 2,
+          "fees": 7.49,
+          "slippage": 3.74,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_core": {
+          "pnl": -1528.68,
+          "trades_executed": 153,
+          "fees": 626.51,
+          "slippage": 280.24,
+          "saved_fees_plus_slippage_vs_baseline": 1819.27,
+          "end_position_value": -26483.55,
+          "short_positions_at_end": {
+            "ETHUSDT": -18.34568757
+          },
+          "short_value_at_end": -28412.88
+        },
+        "main_defensive": {
+          "pnl": -446.83,
+          "trades_executed": 120,
+          "fees": 424.74,
+          "slippage": 115.19,
+          "saved_fees_plus_slippage_vs_baseline": 506.72,
+          "end_position_value": 55849.69,
+          "short_positions_at_end": {
+            "SOLUSDT": -0.01899049,
+            "LINKUSDT": -955.11471096
+          },
+          "short_value_at_end": -7197.92
+        },
+        "main_dynamic": {
+          "pnl": 1243.02,
+          "trades_executed": 142,
+          "fees": 329.17,
+          "slippage": 92.36,
+          "saved_fees_plus_slippage_vs_baseline": 910.71,
+          "end_position_value": -31279.96,
+          "short_positions_at_end": {
+            "BTCUSDT": -0.13830606,
+            "DOGEUSDT": -128209.94088144,
+            "SOLUSDT": -72.56501355,
+            "ADAUSDT": -49316.3550876,
+            "ETHUSDT": -0.01474218,
+            "XRPUSDT": -10982.0682823
+          },
+          "short_value_at_end": -31279.96
+        },
+        "main_hybrid": {
+          "pnl": 700.34,
+          "trades_executed": 180,
+          "fees": 482.1,
+          "slippage": 135.05,
+          "saved_fees_plus_slippage_vs_baseline": 1074.57,
+          "end_position_value": 47233.31,
+          "short_positions_at_end": {
+            "XRPUSDT": -2917.95624592,
+            "SOLUSDT": -4.36990079,
+            "LINKUSDT": -49.4057687
+          },
+          "short_value_at_end": -2829.25
+        },
+        "main_meanrev": {
+          "pnl": -477.44,
+          "trades_executed": 106,
+          "fees": 394.63,
+          "slippage": 107.76,
+          "saved_fees_plus_slippage_vs_baseline": 191.12,
+          "end_position_value": 20432.62,
+          "short_positions_at_end": {
+            "SOLUSDT": -0.4461385
+          },
+          "short_value_at_end": -26.55
+        },
+        "main_ml": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_momentum": {
+          "pnl": 928.79,
+          "trades_executed": 119,
+          "fees": 282.81,
+          "slippage": 79.18,
+          "saved_fees_plus_slippage_vs_baseline": 103.24,
+          "end_position_value": 311.3,
+          "short_positions_at_end": {
+            "DOGEUSDT": -102098.91645545,
+            "BTCUSDT": -0.10532401
+          },
+          "short_value_at_end": -9804.87
+        },
+        "main_news": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_trend": {
+          "pnl": 478.68,
+          "trades_executed": 125,
+          "fees": 420.47,
+          "slippage": 150.89,
+          "saved_fees_plus_slippage_vs_baseline": 807.92,
+          "end_position_value": -41882.5,
+          "short_positions_at_end": {
+            "ETHUSDT": -9.12612564,
+            "SOLUSDT": -78.04893277,
+            "BTCUSDT": -0.38492724,
+            "XRPUSDT": -5988.82638099
+          },
+          "short_value_at_end": -41882.5
+        },
+        "main_whale": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        }
+      },
+      "aggregate_main12": {
+        "pnl": 771.57,
+        "trades": 949,
+        "fees": 2977.8,
+        "slippage": 966.86,
+        "total_costs": 3944.66,
+        "portfolios_with_material_shorts_at_end": 7,
+        "aggregate_short_value_at_end": -121433.94
+      }
+    },
+    "GAP15": {
+      "per_portfolio": {
+        "main_breakout": {
+          "pnl": -112.83,
+          "trades_executed": 2,
+          "fees": 9.89,
+          "slippage": 2.45,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_copy": {
+          "pnl": -13.48,
+          "trades_executed": 2,
+          "fees": 7.49,
+          "slippage": 3.74,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_core": {
+          "pnl": 1538.72,
+          "trades_executed": 89,
+          "fees": 372.01,
+          "slippage": 176.73,
+          "saved_fees_plus_slippage_vs_baseline": 2177.27,
+          "end_position_value": -295030.02,
+          "short_positions_at_end": {
+            "BTCUSDT": -2.80717066,
+            "ETHUSDT": -102.93696974
+          },
+          "short_value_at_end": -295030.02
+        },
+        "main_defensive": {
+          "pnl": -815.77,
+          "trades_executed": 96,
+          "fees": 400.62,
+          "slippage": 67.25,
+          "saved_fees_plus_slippage_vs_baseline": 578.79,
+          "end_position_value": 81980.73,
+          "short_positions_at_end": {
+            "LINKUSDT": -131.94413305
+          },
+          "short_value_at_end": -994.2
+        },
+        "main_dynamic": {
+          "pnl": 216.49,
+          "trades_executed": 130,
+          "fees": 437.89,
+          "slippage": 81.18,
+          "saved_fees_plus_slippage_vs_baseline": 813.17,
+          "end_position_value": 32075.59,
+          "short_positions_at_end": {
+            "DOGEUSDT": -20596.15303229,
+            "ETHUSDT": -6.03122561,
+            "LINKUSDT": -375.07378664
+          },
+          "short_value_at_end": -13118.58
+        },
+        "main_hybrid": {
+          "pnl": -4017.98,
+          "trades_executed": 182,
+          "fees": 609.9,
+          "slippage": 114.91,
+          "saved_fees_plus_slippage_vs_baseline": 966.91,
+          "end_position_value": 150083.72,
+          "short_positions_at_end": {
+            "LINKUSDT": -850.44161905
+          },
+          "short_value_at_end": -6408.08
+        },
+        "main_meanrev": {
+          "pnl": -80.5,
+          "trades_executed": 96,
+          "fees": 435.16,
+          "slippage": 134.5,
+          "saved_fees_plus_slippage_vs_baseline": 123.86,
+          "end_position_value": -72852.23,
+          "short_positions_at_end": {
+            "BTCUSDT": -0.26332053,
+            "ETHUSDT": -6.51962977,
+            "XRPUSDT": -18107.27285559,
+            "ADAUSDT": -107993.77953045,
+            "SOLUSDT": -165.0357106,
+            "LINKUSDT": -778.41582871,
+            "DOGEUSDT": -160862.65028831
+          },
+          "short_value_at_end": -72852.23
+        },
+        "main_ml": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_momentum": {
+          "pnl": -1664.4,
+          "trades_executed": 68,
+          "fees": 212.66,
+          "slippage": 36.28,
+          "saved_fees_plus_slippage_vs_baseline": 216.28,
+          "end_position_value": 82070.66,
+          "short_positions_at_end": {
+            "LINKUSDT": -178.23808087
+          },
+          "short_value_at_end": -1343.02
+        },
+        "main_news": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_trend": {
+          "pnl": 10301.03,
+          "trades_executed": 137,
+          "fees": 626.13,
+          "slippage": 279.97,
+          "saved_fees_plus_slippage_vs_baseline": 473.18,
+          "end_position_value": -395328.0,
+          "short_positions_at_end": {
+            "ETHUSDT": -81.89103642,
+            "SOLUSDT": -1016.10932236,
+            "DOGEUSDT": -96916.63920211,
+            "LINKUSDT": -970.58121287,
+            "BTCUSDT": -2.16724673,
+            "XRPUSDT": -121591.47666858
+          },
+          "short_value_at_end": -395328.0
+        },
+        "main_whale": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        }
+      },
+      "aggregate_main12": {
+        "pnl": 5351.28,
+        "trades": 802,
+        "fees": 3111.74,
+        "slippage": 897.01,
+        "total_costs": 4008.76,
+        "portfolios_with_material_shorts_at_end": 7,
+        "aggregate_short_value_at_end": -785074.14
+      }
+    },
+    "GAP30": {
+      "per_portfolio": {
+        "main_breakout": {
+          "pnl": -112.83,
+          "trades_executed": 2,
+          "fees": 9.89,
+          "slippage": 2.45,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_copy": {
+          "pnl": -13.48,
+          "trades_executed": 2,
+          "fees": 7.49,
+          "slippage": 3.74,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_core": {
+          "pnl": 1538.72,
+          "trades_executed": 89,
+          "fees": 372.01,
+          "slippage": 176.73,
+          "saved_fees_plus_slippage_vs_baseline": 2177.27,
+          "end_position_value": -295030.02,
+          "short_positions_at_end": {
+            "BTCUSDT": -2.80717066,
+            "ETHUSDT": -102.93696974
+          },
+          "short_value_at_end": -295030.02
+        },
+        "main_defensive": {
+          "pnl": -815.77,
+          "trades_executed": 96,
+          "fees": 400.62,
+          "slippage": 67.25,
+          "saved_fees_plus_slippage_vs_baseline": 578.79,
+          "end_position_value": 81980.73,
+          "short_positions_at_end": {
+            "LINKUSDT": -131.94413305
+          },
+          "short_value_at_end": -994.2
+        },
+        "main_dynamic": {
+          "pnl": 216.49,
+          "trades_executed": 130,
+          "fees": 437.89,
+          "slippage": 81.18,
+          "saved_fees_plus_slippage_vs_baseline": 813.17,
+          "end_position_value": 32075.59,
+          "short_positions_at_end": {
+            "DOGEUSDT": -20596.15303229,
+            "ETHUSDT": -6.03122561,
+            "LINKUSDT": -375.07378664
+          },
+          "short_value_at_end": -13118.58
+        },
+        "main_hybrid": {
+          "pnl": -4017.98,
+          "trades_executed": 182,
+          "fees": 609.9,
+          "slippage": 114.91,
+          "saved_fees_plus_slippage_vs_baseline": 966.91,
+          "end_position_value": 150083.72,
+          "short_positions_at_end": {
+            "LINKUSDT": -850.44161905
+          },
+          "short_value_at_end": -6408.08
+        },
+        "main_meanrev": {
+          "pnl": -80.5,
+          "trades_executed": 96,
+          "fees": 435.16,
+          "slippage": 134.5,
+          "saved_fees_plus_slippage_vs_baseline": 123.86,
+          "end_position_value": -72852.23,
+          "short_positions_at_end": {
+            "BTCUSDT": -0.26332053,
+            "ETHUSDT": -6.51962977,
+            "XRPUSDT": -18107.27285559,
+            "ADAUSDT": -107993.77953045,
+            "SOLUSDT": -165.0357106,
+            "LINKUSDT": -778.41582871,
+            "DOGEUSDT": -160862.65028831
+          },
+          "short_value_at_end": -72852.23
+        },
+        "main_ml": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_momentum": {
+          "pnl": -1664.4,
+          "trades_executed": 68,
+          "fees": 212.66,
+          "slippage": 36.28,
+          "saved_fees_plus_slippage_vs_baseline": 216.28,
+          "end_position_value": 82070.66,
+          "short_positions_at_end": {
+            "LINKUSDT": -178.23808087
+          },
+          "short_value_at_end": -1343.02
+        },
+        "main_news": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_trend": {
+          "pnl": 10301.03,
+          "trades_executed": 137,
+          "fees": 626.13,
+          "slippage": 279.97,
+          "saved_fees_plus_slippage_vs_baseline": 473.18,
+          "end_position_value": -395328.0,
+          "short_positions_at_end": {
+            "ETHUSDT": -81.89103642,
+            "SOLUSDT": -1016.10932236,
+            "DOGEUSDT": -96916.63920211,
+            "LINKUSDT": -970.58121287,
+            "BTCUSDT": -2.16724673,
+            "XRPUSDT": -121591.47666858
+          },
+          "short_value_at_end": -395328.0
+        },
+        "main_whale": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        }
+      },
+      "aggregate_main12": {
+        "pnl": 5351.28,
+        "trades": 802,
+        "fees": 3111.74,
+        "slippage": 897.01,
+        "total_costs": 4008.76,
+        "portfolios_with_material_shorts_at_end": 7,
+        "aggregate_short_value_at_end": -785074.14
+      }
+    },
+    "GAP60": {
+      "per_portfolio": {
+        "main_breakout": {
+          "pnl": -112.83,
+          "trades_executed": 2,
+          "fees": 9.89,
+          "slippage": 2.45,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_copy": {
+          "pnl": -13.48,
+          "trades_executed": 2,
+          "fees": 7.49,
+          "slippage": 3.74,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_core": {
+          "pnl": 1538.72,
+          "trades_executed": 89,
+          "fees": 372.01,
+          "slippage": 176.73,
+          "saved_fees_plus_slippage_vs_baseline": 2177.27,
+          "end_position_value": -295030.02,
+          "short_positions_at_end": {
+            "BTCUSDT": -2.80717066,
+            "ETHUSDT": -102.93696974
+          },
+          "short_value_at_end": -295030.02
+        },
+        "main_defensive": {
+          "pnl": -815.77,
+          "trades_executed": 96,
+          "fees": 400.62,
+          "slippage": 67.25,
+          "saved_fees_plus_slippage_vs_baseline": 578.79,
+          "end_position_value": 81980.73,
+          "short_positions_at_end": {
+            "LINKUSDT": -131.94413305
+          },
+          "short_value_at_end": -994.2
+        },
+        "main_dynamic": {
+          "pnl": 492.79,
+          "trades_executed": 120,
+          "fees": 412.02,
+          "slippage": 72.77,
+          "saved_fees_plus_slippage_vs_baseline": 847.45,
+          "end_position_value": 58193.16,
+          "short_positions_at_end": {
+            "DOGEUSDT": -20596.15303229,
+            "LINKUSDT": -375.07378664
+          },
+          "short_value_at_end": -3777.72
+        },
+        "main_hybrid": {
+          "pnl": -4444.68,
+          "trades_executed": 180,
+          "fees": 601.77,
+          "slippage": 113.93,
+          "saved_fees_plus_slippage_vs_baseline": 976.02,
+          "end_position_value": 157774.57,
+          "short_positions_at_end": {
+            "LINKUSDT": -850.44161905
+          },
+          "short_value_at_end": -6408.08
+        },
+        "main_meanrev": {
+          "pnl": -80.5,
+          "trades_executed": 96,
+          "fees": 435.16,
+          "slippage": 134.5,
+          "saved_fees_plus_slippage_vs_baseline": 123.86,
+          "end_position_value": -72852.23,
+          "short_positions_at_end": {
+            "BTCUSDT": -0.26332053,
+            "ETHUSDT": -6.51962977,
+            "XRPUSDT": -18107.27285559,
+            "ADAUSDT": -107993.77953045,
+            "SOLUSDT": -165.0357106,
+            "LINKUSDT": -778.41582871,
+            "DOGEUSDT": -160862.65028831
+          },
+          "short_value_at_end": -72852.23
+        },
+        "main_ml": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_momentum": {
+          "pnl": -1664.4,
+          "trades_executed": 68,
+          "fees": 212.66,
+          "slippage": 36.28,
+          "saved_fees_plus_slippage_vs_baseline": 216.28,
+          "end_position_value": 82070.66,
+          "short_positions_at_end": {
+            "LINKUSDT": -178.23808087
+          },
+          "short_value_at_end": -1343.02
+        },
+        "main_news": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_trend": {
+          "pnl": 10552.73,
+          "trades_executed": 135,
+          "fees": 621.08,
+          "slippage": 279.97,
+          "saved_fees_plus_slippage_vs_baseline": 478.22,
+          "end_position_value": -400126.33,
+          "short_positions_at_end": {
+            "ETHUSDT": -81.89103642,
+            "SOLUSDT": -1016.10932236,
+            "DOGEUSDT": -96916.63920211,
+            "LINKUSDT": -970.58121287,
+            "BTCUSDT": -2.17061673,
+            "XRPUSDT": -127748.37593047
+          },
+          "short_value_at_end": -400126.33
+        },
+        "main_whale": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        }
+      },
+      "aggregate_main12": {
+        "pnl": 5452.58,
+        "trades": 788,
+        "fees": 3072.7,
+        "slippage": 887.62,
+        "total_costs": 3960.33,
+        "portfolios_with_material_shorts_at_end": 7,
+        "aggregate_short_value_at_end": -780531.6
+      }
+    },
+    "CONF60": {
+      "per_portfolio": {
+        "main_breakout": {
+          "pnl": -112.83,
+          "trades_executed": 2,
+          "fees": 9.89,
+          "slippage": 2.45,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_copy": {
+          "pnl": -13.48,
+          "trades_executed": 2,
+          "fees": 7.49,
+          "slippage": 3.74,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_core": {
+          "pnl": -3790.11,
+          "trades_executed": 505,
+          "fees": 2054.91,
+          "slippage": 671.1,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_defensive": {
+          "pnl": -1071.83,
+          "trades_executed": 263,
+          "fees": 817.0,
+          "slippage": 229.65,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 21686.16,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_dynamic": {
+          "pnl": 6487.67,
+          "trades_executed": 231,
+          "fees": 487.1,
+          "slippage": 243.55,
+          "saved_fees_plus_slippage_vs_baseline": 601.6,
+          "end_position_value": -480120.45,
+          "short_positions_at_end": {
+            "BTCUSDT": -3.27536673,
+            "DOGEUSDT": -128209.94088144,
+            "SOLUSDT": -2096.14484628,
+            "ETHUSDT": -68.65600134,
+            "XRPUSDT": -72447.05432238,
+            "ADAUSDT": -148887.4003953,
+            "LINKUSDT": -1598.20135992
+          },
+          "short_value_at_end": -480120.45
+        },
+        "main_hybrid": {
+          "pnl": -1876.41,
+          "trades_executed": 539,
+          "fees": 1323.68,
+          "slippage": 368.05,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 17334.72,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_meanrev": {
+          "pnl": -710.3,
+          "trades_executed": 158,
+          "fees": 544.73,
+          "slippage": 148.79,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 14460.63,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_ml": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_momentum": {
+          "pnl": 317.68,
+          "trades_executed": 154,
+          "fees": 364.56,
+          "slippage": 100.66,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_news": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_trend": {
+          "pnl": -1722.05,
+          "trades_executed": 317,
+          "fees": 1073.3,
+          "slippage": 305.98,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": -0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_whale": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        }
+      },
+      "aggregate_main12": {
+        "pnl": -2491.65,
+        "trades": 2171,
+        "fees": 6682.65,
+        "slippage": 2073.97,
+        "total_costs": 8756.61,
+        "portfolios_with_material_shorts_at_end": 1,
+        "aggregate_short_value_at_end": -480120.45
+      }
+    },
+    "CONF70": {
+      "per_portfolio": {
+        "main_breakout": {
+          "pnl": -112.83,
+          "trades_executed": 2,
+          "fees": 9.89,
+          "slippage": 2.45,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_copy": {
+          "pnl": -13.48,
+          "trades_executed": 2,
+          "fees": 7.49,
+          "slippage": 3.74,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_core": {
+          "pnl": 2912.32,
+          "trades_executed": 261,
+          "fees": 1050.58,
+          "slippage": 606.36,
+          "saved_fees_plus_slippage_vs_baseline": 1069.08,
+          "end_position_value": -998637.45,
+          "short_positions_at_end": {
+            "BTCUSDT": -9.70893987,
+            "ETHUSDT": -341.97018975
+          },
+          "short_value_at_end": -998637.45
+        },
+        "main_defensive": {
+          "pnl": 1188.1,
+          "trades_executed": 135,
+          "fees": 330.0,
+          "slippage": 165.0,
+          "saved_fees_plus_slippage_vs_baseline": 551.65,
+          "end_position_value": -328482.67,
+          "short_positions_at_end": {
+            "ADAUSDT": -704564.90126526,
+            "BTCUSDT": -0.9171075,
+            "XRPUSDT": -96339.5763168,
+            "ETHUSDT": -24.50355621,
+            "LINKUSDT": -1938.94239915,
+            "SOLUSDT": -619.05003141,
+            "DOGEUSDT": -770233.73268618
+          },
+          "short_value_at_end": -328482.67
+        },
+        "main_dynamic": {
+          "pnl": 6487.67,
+          "trades_executed": 231,
+          "fees": 487.1,
+          "slippage": 243.55,
+          "saved_fees_plus_slippage_vs_baseline": 601.6,
+          "end_position_value": -480120.45,
+          "short_positions_at_end": {
+            "BTCUSDT": -3.27536673,
+            "DOGEUSDT": -128209.94088144,
+            "SOLUSDT": -2096.14484628,
+            "ETHUSDT": -68.65600134,
+            "XRPUSDT": -72447.05432238,
+            "ADAUSDT": -148887.4003953,
+            "LINKUSDT": -1598.20135992
+          },
+          "short_value_at_end": -480120.45
+        },
+        "main_hybrid": {
+          "pnl": 11683.58,
+          "trades_executed": 309,
+          "fees": 628.23,
+          "slippage": 314.12,
+          "saved_fees_plus_slippage_vs_baseline": 749.38,
+          "end_position_value": -615919.77,
+          "short_positions_at_end": {
+            "ADAUSDT": -770808.97528974,
+            "BTCUSDT": -1.88512179,
+            "ETHUSDT": -75.00882237,
+            "XRPUSDT": -149007.31104648,
+            "LINKUSDT": -7866.06485715,
+            "DOGEUSDT": -1510065.98120004,
+            "SOLUSDT": -1220.83778886
+          },
+          "short_value_at_end": -615919.77
+        },
+        "main_meanrev": {
+          "pnl": 792.29,
+          "trades_executed": 45,
+          "fees": 220.03,
+          "slippage": 110.01,
+          "saved_fees_plus_slippage_vs_baseline": 363.48,
+          "end_position_value": -219013.55,
+          "short_positions_at_end": {
+            "ADAUSDT": -469761.21793323,
+            "BTCUSDT": -0.61148864,
+            "XRPUSDT": -64232.37459705,
+            "ETHUSDT": -16.33686549,
+            "LINKUSDT": -1292.78582871,
+            "SOLUSDT": -412.75441396,
+            "DOGEUSDT": -513576.19651215
+          },
+          "short_value_at_end": -219013.55
+        },
+        "main_ml": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_momentum": {
+          "pnl": 317.68,
+          "trades_executed": 154,
+          "fees": 364.56,
+          "slippage": 100.66,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0.0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_news": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_trend": {
+          "pnl": 13356.27,
+          "trades_executed": 121,
+          "fees": 526.72,
+          "slippage": 263.36,
+          "saved_fees_plus_slippage_vs_baseline": 589.2,
+          "end_position_value": -512835.71,
+          "short_positions_at_end": {
+            "ADAUSDT": -38059.6611587,
+            "SOLUSDT": -1373.72381101,
+            "ETHUSDT": -101.78985181,
+            "LINKUSDT": -1226.36121287,
+            "DOGEUSDT": -292417.13607621,
+            "BTCUSDT": -2.7517989,
+            "XRPUSDT": -150186.21237221
+          },
+          "short_value_at_end": -512835.71
+        },
+        "main_whale": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        }
+      },
+      "aggregate_main12": {
+        "pnl": 36611.62,
+        "trades": 1260,
+        "fees": 3624.59,
+        "slippage": 1809.25,
+        "total_costs": 5433.84,
+        "portfolios_with_material_shorts_at_end": 6,
+        "aggregate_short_value_at_end": -3155009.59
+      }
+    },
+    "CONF80": {
+      "per_portfolio": {
+        "main_breakout": {
+          "pnl": 309.04,
+          "trades_executed": 1,
+          "fees": 4.89,
+          "slippage": 2.45,
+          "saved_fees_plus_slippage_vs_baseline": 5.0,
+          "end_position_value": -4578.13,
+          "short_positions_at_end": {
+            "ADAUSDT": -37220.60353953
+          },
+          "short_value_at_end": -4578.13
+        },
+        "main_copy": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 11.23,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_core": {
+          "pnl": 2912.32,
+          "trades_executed": 261,
+          "fees": 1050.58,
+          "slippage": 606.36,
+          "saved_fees_plus_slippage_vs_baseline": 1069.08,
+          "end_position_value": -998637.45,
+          "short_positions_at_end": {
+            "BTCUSDT": -9.70893987,
+            "ETHUSDT": -341.97018975
+          },
+          "short_value_at_end": -998637.45
+        },
+        "main_defensive": {
+          "pnl": 1188.1,
+          "trades_executed": 135,
+          "fees": 330.0,
+          "slippage": 165.0,
+          "saved_fees_plus_slippage_vs_baseline": 551.65,
+          "end_position_value": -328482.67,
+          "short_positions_at_end": {
+            "ADAUSDT": -704564.90126526,
+            "BTCUSDT": -0.9171075,
+            "XRPUSDT": -96339.5763168,
+            "ETHUSDT": -24.50355621,
+            "LINKUSDT": -1938.94239915,
+            "SOLUSDT": -619.05003141,
+            "DOGEUSDT": -770233.73268618
+          },
+          "short_value_at_end": -328482.67
+        },
+        "main_dynamic": {
+          "pnl": 6487.67,
+          "trades_executed": 231,
+          "fees": 487.1,
+          "slippage": 243.55,
+          "saved_fees_plus_slippage_vs_baseline": 601.6,
+          "end_position_value": -480120.45,
+          "short_positions_at_end": {
+            "BTCUSDT": -3.27536673,
+            "DOGEUSDT": -128209.94088144,
+            "SOLUSDT": -2096.14484628,
+            "ETHUSDT": -68.65600134,
+            "XRPUSDT": -72447.05432238,
+            "ADAUSDT": -148887.4003953,
+            "LINKUSDT": -1598.20135992
+          },
+          "short_value_at_end": -480120.45
+        },
+        "main_hybrid": {
+          "pnl": 11683.58,
+          "trades_executed": 309,
+          "fees": 628.23,
+          "slippage": 314.12,
+          "saved_fees_plus_slippage_vs_baseline": 749.38,
+          "end_position_value": -615919.77,
+          "short_positions_at_end": {
+            "ADAUSDT": -770808.97528974,
+            "BTCUSDT": -1.88512179,
+            "ETHUSDT": -75.00882237,
+            "XRPUSDT": -149007.31104648,
+            "LINKUSDT": -7866.06485715,
+            "DOGEUSDT": -1510065.98120004,
+            "SOLUSDT": -1220.83778886
+          },
+          "short_value_at_end": -615919.77
+        },
+        "main_meanrev": {
+          "pnl": 792.29,
+          "trades_executed": 45,
+          "fees": 220.03,
+          "slippage": 110.01,
+          "saved_fees_plus_slippage_vs_baseline": 363.48,
+          "end_position_value": -219013.55,
+          "short_positions_at_end": {
+            "ADAUSDT": -469761.21793323,
+            "BTCUSDT": -0.61148864,
+            "XRPUSDT": -64232.37459705,
+            "ETHUSDT": -16.33686549,
+            "LINKUSDT": -1292.78582871,
+            "SOLUSDT": -412.75441396,
+            "DOGEUSDT": -513576.19651215
+          },
+          "short_value_at_end": -219013.55
+        },
+        "main_ml": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_momentum": {
+          "pnl": 4487.2,
+          "trades_executed": 116,
+          "fees": 231.44,
+          "slippage": 97.64,
+          "saved_fees_plus_slippage_vs_baseline": 136.14,
+          "end_position_value": -129083.31,
+          "short_positions_at_end": {
+            "ETHUSDT": -22.69941101,
+            "LINKUSDT": -1945.13840874,
+            "DOGEUSDT": -307356.25496163,
+            "BTCUSDT": -0.41409419,
+            "XRPUSDT": -19352.22098428,
+            "SOLUSDT": -512.4706068
+          },
+          "short_value_at_end": -129083.31
+        },
+        "main_news": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        },
+        "main_trend": {
+          "pnl": 13356.27,
+          "trades_executed": 121,
+          "fees": 526.72,
+          "slippage": 263.36,
+          "saved_fees_plus_slippage_vs_baseline": 589.2,
+          "end_position_value": -512835.71,
+          "short_positions_at_end": {
+            "ADAUSDT": -38059.6611587,
+            "SOLUSDT": -1373.72381101,
+            "ETHUSDT": -101.78985181,
+            "LINKUSDT": -1226.36121287,
+            "DOGEUSDT": -292417.13607621,
+            "BTCUSDT": -2.7517989,
+            "XRPUSDT": -150186.21237221
+          },
+          "short_value_at_end": -512835.71
+        },
+        "main_whale": {
+          "pnl": 0.0,
+          "trades_executed": 0,
+          "fees": 0.0,
+          "slippage": 0.0,
+          "saved_fees_plus_slippage_vs_baseline": 0.0,
+          "end_position_value": 0,
+          "short_positions_at_end": {},
+          "short_value_at_end": 0
+        }
+      },
+      "aggregate_main12": {
+        "pnl": 41216.48,
+        "trades": 1219,
+        "fees": 3478.99,
+        "slippage": 1802.48,
+        "total_costs": 5281.47,
+        "portfolios_with_material_shorts_at_end": 8,
+        "aggregate_short_value_at_end": -3288671.04
+      }
+    }
+  },
+  "C_baseline_deviations": {
+    "main_breakout": {
+      "replay_pnl": -112.83,
+      "actual_pnl": -112.83,
+      "deviation": 0.0,
+      "deviation_pct_of_capital": 0.0
+    },
+    "main_copy": {
+      "replay_pnl": -13.48,
+      "actual_pnl": -13.48,
+      "deviation": 0.0,
+      "deviation_pct_of_capital": 0.0
+    },
+    "main_core": {
+      "replay_pnl": -3790.11,
+      "actual_pnl": -3790.12,
+      "deviation": 0.01,
+      "deviation_pct_of_capital": 0.0
+    },
+    "main_defensive": {
+      "replay_pnl": -1071.83,
+      "actual_pnl": -1071.83,
+      "deviation": 0.0,
+      "deviation_pct_of_capital": 0.0
+    },
+    "main_dynamic": {
+      "replay_pnl": -363.51,
+      "actual_pnl": -363.52,
+      "deviation": 0.01,
+      "deviation_pct_of_capital": 0.0
+    },
+    "main_hybrid": {
+      "replay_pnl": -1876.41,
+      "actual_pnl": -1876.41,
+      "deviation": 0.0,
+      "deviation_pct_of_capital": 0.0
+    },
+    "main_meanrev": {
+      "replay_pnl": -710.3,
+      "actual_pnl": -710.3,
+      "deviation": 0.0,
+      "deviation_pct_of_capital": 0.0
+    },
+    "main_ml": {
+      "replay_pnl": 0.0,
+      "actual_pnl": 0.0,
+      "deviation": 0.0,
+      "deviation_pct_of_capital": 0.0
+    },
+    "main_momentum": {
+      "replay_pnl": 317.68,
+      "actual_pnl": 317.68,
+      "deviation": 0.0,
+      "deviation_pct_of_capital": 0.0
+    },
+    "main_news": {
+      "replay_pnl": 0.0,
+      "actual_pnl": 0.0,
+      "deviation": 0.0,
+      "deviation_pct_of_capital": 0.0
+    },
+    "main_trend": {
+      "replay_pnl": -1722.05,
+      "actual_pnl": -1722.05,
+      "deviation": 0.0,
+      "deviation_pct_of_capital": 0.0
+    },
+    "main_whale": {
+      "replay_pnl": 0.0,
+      "actual_pnl": 0.0,
+      "deviation": 0.0,
+      "deviation_pct_of_capital": 0.0
+    }
+  },
+  "last_prices_used": {
+    "BTCUSDT": 48307.14,
+    "ETHUSDT": 1548.75,
+    "SOLUSDT": 59.51,
+    "DOGEUSDT": 0.0462,
+    "ADAUSDT": 0.123,
+    "XRPUSDT": 0.7529,
+    "LINKUSDT": 7.535,
+    "AVAXUSDT": 5.575
+  }
+}

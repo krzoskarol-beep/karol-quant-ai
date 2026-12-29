@@ -8,7 +8,9 @@ import json
 
 import config
 import db
+import protection
 import strategies
+import trade_guards
 
 MAIN_PORTFOLIOS = [
     # id, nazwa, kapitał, rodzina sygnałowa, opis reguł
@@ -58,12 +60,36 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
     risk = json.loads(pf["risk_rules"])
     code = pf["family"]
     prices = {s: float(d["close"].iloc[-1]) for s, d in market.items() if len(d)}
-    equity = broker.equity(pid, prices)
+    valuation = broker.equity(pid, prices)
+    equity = valuation["equity"]
+    if not valuation["complete"]:
+        # wycena niekompletna: decyzje zależne od equity są zablokowane (Etap 1.2)
+        allow_buys = False
     ops = []
 
     # trailing stopy najpierw (reakcja na spadki niezależna od sygnałów)
     stops = broker.update_trailing_stops(pid, prices, risk.get("trail_pct", 0.06))
     ops.extend({"op": "trailing_stop", **s} for s in stops)
+
+    # mechanizmy pozycyjne ochrony (Etap 4): ATR stop, break-even, partial TP,
+    # flash-crash — przed decyzjami sygnałowymi
+    prot_actions = protection.position_protections(conn, broker, pid, market, prices, risk)
+    ops.extend(prot_actions)
+
+    # limity portfela (Etap 4): dzienna/tygodniowa strata, korelacja ekspozycji
+    limits = protection.risk_limits_check(conn, broker, pid, market, prices)
+    if not limits["allow_buys"]:
+        allow_buys = False
+    if limits["close_all"]:
+        for p in broker.positions(pid):
+            if prices.get(p["symbol"]):
+                broker.execute(pid, p["symbol"], "SELL", price=prices[p["symbol"]],
+                               decision_id=db.new_decision_id(),
+                               reason="loss_limit_close_all")
+                ops.append({"op": "loss_limit_close_all", "symbol": p["symbol"]})
+        broker.snapshot_equity(pid, prices)
+        conn.commit()
+        return ops
 
     pool = params.get("symbol_pool", config.CRYPTO_SYMBOLS)
     if pid == "main_core":
@@ -74,12 +100,26 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
         df = market.get(sym)
         if df is None or len(df) < 30:
             continue
+        price = prices.get(sym)
+        if price is None:
+            continue  # brak ceny = decyzja dla tego symbolu zablokowana (Etap 1.2)
         ctx = dict(context.get(sym, {}))
         ctx["ml_model"] = context.get("ml_model")
         action, conf, ev = strategies.signal_for(code, params, df, ctx)
-        price = prices[sym]
         did = db.new_decision_id()
         db.log_decision(conn, did, pid, sym, action, conf, ev, f"strategy:{pf['version']}")
+        # Etap 8 audytu: strategie z use_agents (rodzina HYB) konsultują
+        # konsensus agentów — konsensus SELL blokuje zakup, głosy są linkowane
+        # do decyzji. Strategie benchmarkowe NIE korzystają z agentów.
+        if code == "HYB" or params.get("use_agents"):
+            ac = ctx.get("agent_consensus") or {}
+            if ac:
+                import agents as agents_mod
+                agents_mod.link_votes_to_decision(conn, ac.get("vote_rows"), did)
+                ev["agent_consensus"] = ac.get("action")
+                if action == "BUY" and ac.get("action") == "SELL":
+                    ops.append({"op": "agent_consensus_block", "symbol": sym})
+                    continue
         pos = broker.get_position(pid, sym)
         last = df.iloc[-1]
         move = float(last["ret_1"] or 0.0)
@@ -88,29 +128,52 @@ def run_portfolio_decisions(conn, broker, pid, market, context, allow_buys=True)
         # stop-loss twardy
         if pos and price < pos["avg_price"] * (1 - risk.get("stop_loss_pct", 0.10)):
             fills = broker.execute(pid, sym, "SELL", price=price, decision_id=did,
-                                   reason="stop_loss", market_move_pct=move, volatility=vol)
+                                   reason="stop_loss", market_move_pct=move, volatility=vol,
+                                   book=ctx.get("book"))
             if fills:
                 ops.append({"op": "stop_loss", "symbol": sym})
             continue
 
         if action == "BUY" and allow_buys and sym not in held:
+            if protection.in_cooldown(conn, pid, sym):
+                continue  # blokada re-entry po zamknięciu pozycji (Etap 4)
             if len(held) >= risk.get("max_positions", 4):
+                continue
+            # strażnicy anty-nadmiarowi (poprawka 2026-12-29) — tylko gdy
+            # portfel ma ustawione parametry guard w params
+            ok_g, why_g = trade_guards.check_signal_trade(
+                conn, params, pid, sym, conf,
+                spread_pct=(ctx.get("depth") or {}).get("spread_pct", 0.0))
+            if not ok_g:
+                ops.append({"op": "guard_block", "symbol": sym, "reason": why_g})
                 continue
             notional = min(equity * risk.get("max_position_pct", 0.25),
                            broker.get_portfolio(pid)["cash"])
             fills = broker.execute(pid, sym, "BUY", notional=notional, price=price,
                                    decision_id=did, reason=f"signal:{code}",
-                                   market_move_pct=move, volatility=vol)
+                                   market_move_pct=move, volatility=vol,
+                                   book=ctx.get("book"))
             if fills:
                 ops.append({"op": "BUY", "symbol": sym, "notional": notional})
                 held.add(sym)
         elif action == "SELL" and pos:
+            ok_g, why_g = trade_guards.check_signal_trade(
+                conn, params, pid, sym, conf,
+                spread_pct=(ctx.get("depth") or {}).get("spread_pct", 0.0))
+            if not ok_g:
+                ops.append({"op": "guard_block", "symbol": sym, "reason": why_g})
+                continue
             fills = broker.execute(pid, sym, "SELL", price=price, decision_id=did,
                                    reason=f"signal:{code}",
-                                   market_move_pct=move, volatility=vol)
+                                   market_move_pct=move, volatility=vol,
+                                   book=ctx.get("book"))
             if fills:
                 ops.append({"op": "SELL", "symbol": sym})
                 held.discard(sym)
+                if not broker.get_position(pid, sym):
+                    protection.set_cooldown(
+                        conn, pid, sym,
+                        protection.POS_DEFAULTS["cooldown_hours"], "position_closed")
     broker.snapshot_equity(pid, prices)
     conn.commit()
     return ops
