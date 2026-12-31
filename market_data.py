@@ -38,6 +38,8 @@ def fetch_binance_klines(symbol, interval=config.CANDLE_INTERVAL, limit=config.C
     return pd.DataFrame([{
         "open_time": int(k[0]) // 1000, "open": float(k[1]), "high": float(k[2]),
         "low": float(k[3]), "close": float(k[4]), "volume": float(k[5]),
+        # pole 9 klines Binance: taker buy base asset volume (order flow, lab_sosnoff)
+        "taker_buy_volume": float(k[9]) if len(k) > 9 and k[9] is not None else None,
     } for k in rows])
 
 
@@ -60,11 +62,18 @@ def store_candles(conn, symbol, interval, df):
         return 0
     n = 0
     for _, row in df.iterrows():
+        # taker_buy_volume: obecne tylko dla świec z Binance (klines pole 9);
+        # CoinGecko/Yahoo zostawiają NULL (kompatybilność wsteczna).
+        tbv = row["taker_buy_volume"] if "taker_buy_volume" in row else None
+        if tbv is not None and pd.isna(tbv):
+            tbv = None
         cur = conn.execute(
-            "INSERT OR REPLACE INTO candles VALUES (?,?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO candles "
+            "(symbol, interval, open_time, open, high, low, close, volume, taker_buy_volume) "
+            "VALUES (?,?,?,?,?,?,?,?,?)",
             (symbol, interval, int(row["open_time"]), float(row["open"]),
              float(row["high"]), float(row["low"]), float(row["close"]),
-             float(row["volume"])))
+             float(row["volume"]), None if tbv is None else float(tbv)))
         n += cur.rowcount
     conn.commit()
     return n
@@ -72,11 +81,12 @@ def store_candles(conn, symbol, interval, df):
 
 def load_candles(conn, symbol, interval=config.CANDLE_INTERVAL, limit=config.CANDLE_LIMIT):
     rows = conn.execute(
-        "SELECT open_time, open, high, low, close, volume FROM candles "
+        "SELECT open_time, open, high, low, close, volume, taker_buy_volume FROM candles "
         "WHERE symbol=? AND interval=? ORDER BY open_time DESC LIMIT ?",
         (symbol, interval, limit)).fetchall()
     if not rows:
-        return pd.DataFrame(columns=["open_time", "open", "high", "low", "close", "volume"])
+        return pd.DataFrame(columns=["open_time", "open", "high", "low", "close",
+                                     "volume", "taker_buy_volume"])
     df = pd.DataFrame([dict(r) for r in rows]).sort_values("open_time").reset_index(drop=True)
     _stats["cache_hits"] += 1
     return df

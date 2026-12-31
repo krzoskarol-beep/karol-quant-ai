@@ -120,7 +120,11 @@ def test_horizon_pnl_missing_portfolio_is_no_result(conn):
 
 # ---------------------------------------------------------------- pkt 4
 def _candle(conn, symbol, open_time, close):
-    conn.execute("INSERT OR REPLACE INTO candles VALUES (?,?,?,?,?,?,?,?)",
+    # jawna lista kolumn: schemat candles ma od migracji 6 (2026-12-31)
+    # dodatkową kolumnę taker_buy_volume (tu NULL — test dotyczy cen)
+    conn.execute("INSERT OR REPLACE INTO candles "
+                 "(symbol, interval, open_time, open, high, low, close, volume) "
+                 "VALUES (?,?,?,?,?,?,?,?)",
                  (symbol, "1h", open_time, close, close, close, close, 1.0))
     conn.commit()
 
